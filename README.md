@@ -69,13 +69,15 @@ $$LMTD = \frac{\Delta T_1 - \Delta T_2}{\ln(\Delta T_1 / \Delta T_2)}$$
 The software is structured with strict separation between physics and UI:
 ```
 d:/5th sem/HT EL/
-├── heat_exchanger.py     # Pure analytical physics module (strictly typed, fully documented)
-├── app.py                # Streamlit user interface & publication-grade Matplotlib plots
-├── validation.py         # Automated benchmark validation script
-├── requirements.txt      # Python package dependencies
+├── heat_exchanger.py           # Pure analytical physics module (strictly typed, fully documented)
+├── ml_classifier.py            # ML dataset generator, model training (scikit-learn), and evaluation
+├── flow_arrangement_dataset.csv # Balanced synthetic physics-labelled training dataset (3,600 rows)
+├── app.py                      # Streamlit user interface & publication-grade Matplotlib plots
+├── validation.py               # Automated benchmark validation script
+├── requirements.txt            # Python package dependencies
 ├── .streamlit/
-│   └── config.toml       # Streamlit visual styling and light theme configuration
-└── README.md             # Project documentation, theory, and deployment guide
+│   └── config.toml             # Streamlit visual styling and light theme configuration
+└── README.md                   # Project documentation, theory, and deployment guide
 ```
 
 ---
@@ -107,7 +109,18 @@ The physics engine is audited against the benchmark case:
 
 ---
 
-## 5. How to Run Locally
+## 5. Flow Arrangement Classifier (Machine Learning Extension)
+
+The **Flow Arrangement Classifier** tab provides a diagnostic extension to identify internal flow arrangements (Parallel, Counter, or Cross Flow) from arrangement-agnostic thermal and hydrodynamic measurements ($T_{h,in}, T_{c,in}, T_{h,out}, T_{c,out}, \dot{m}_h, \dot{m}_c, C_h, C_c, C_r, Q, \varepsilon$, and optionally $UA$), as if the physical plumbing direction were unknown.
+- **Diagnostic Extension Only:** The governing effectiveness-NTU equations in `heat_exchanger.py` remain the physical ground truth and are never superseded by ML predictions.
+- **Strictly Arrangement-Agnostic:** Excludes plumbing flags, arrangement-specific $\Delta T_1/\Delta T_2$, LMTD, and $F$ correction factors to eliminate label leakage.
+- **Trained Models (Scikit-Learn):** Decision Tree, Random Forest, and Logistic Regression evaluated on an 80/20 stratified split across two configurations: Version A (with $UA$) and Version B (pure terminal measurements without $UA$).
+- **Physics Cross-Check:** Displays live ML class predictions and confidences alongside an analytical cross-check comparing measured effectiveness against theoretical values at the same $NTU$ and $C_r$.
+- **Transparent Limitations:** Notes that terminal temperatures alone do not uniquely differentiate Parallel from Cross Flow in overlapping effectiveness regimes, and cross-flow data is simulation-only as the RVCE laboratory contains concentric tube (parallel/counter) rigs only.
+
+---
+
+## 6. How to Run Locally
 
 ### Prerequisites
 - Python 3.9 to 3.14 installed on your system.
@@ -148,7 +161,7 @@ The physics engine is audited against the benchmark case:
 
 ---
 
-## 6. How to Deploy Free on Streamlit Community Cloud
+## 7. How to Deploy Free on Streamlit Community Cloud
 
 Streamlit Community Cloud hosts Streamlit applications directly from GitHub at zero cost, producing a permanent public link that opens in any browser with **no installation and no login required for viewers**.
 
@@ -157,8 +170,8 @@ Streamlit Community Cloud hosts Streamlit applications directly from GitHub at z
 2. Initialize and push your files:
    ```bash
    git init
-   git add heat_exchanger.py app.py validation.py requirements.txt .streamlit/config.toml README.md .gitignore
-   git commit -m "Initial release of RVCE Heat Transfer Virtual Laboratory"
+   git add heat_exchanger.py ml_classifier.py flow_arrangement_dataset.csv app.py validation.py requirements.txt .streamlit/config.toml README.md .gitignore
+   git commit -m "Add ML Flow arrangement classifier extension"
    git branch -M main
    git remote add origin https://github.com/jai8806/Heat-Transfer-Vlab.git
    git push -u origin main
@@ -174,11 +187,11 @@ Streamlit Community Cloud hosts Streamlit applications directly from GitHub at z
 
 ### Step 3: Access and Share
 In under two minutes, Streamlit will provision the environment, install `requirements.txt`, and generate a public URL (e.g. `https://rvce-heat-exchanger-vlab.streamlit.app`).
-- Anyone with the link can explore all 8 virtual lab tabs instantly without any installation or account.
+- Anyone with the link can explore all 9 virtual lab tabs instantly without any installation or account.
 
 ---
 
-## 7. Assumptions & Engineering Limitations
+## 8. Assumptions & Engineering Limitations
 1. **Steady-State:** Fluid flow rates and inlet temperatures are time-invariant ($\partial T / \partial t = 0$).
 2. **Constant Properties:** Evaluated at stream bulk mean temperatures ($T_{bm}$).
 3. **Adiabatic Shell:** Zero heat loss to ambient air ($Q_h = Q_c$).
@@ -186,10 +199,11 @@ In under two minutes, Streamlit will provision the environment, install `require
 5. **No Wall Conduction Resistance:** Tube wall is thin-walled copper.
 6. **No Pressure Drop:** Fluid friction and pumping power are not modeled.
 7. **Physical Rig Boundary:** The RVCE lab possesses concentric tube rigs for Parallel and Counter flow only; Cross flow is an analytical simulation.
+8. **ML Scope:** The ML classifier is a diagnostic tool for flow arrangement identification; it is not a laminar/turbulent regime classifier.
 
 ---
 
-## 8. Academic References
+## 9. Academic References
 1. **RVCE Department of Mechanical Engineering**, *Heat Transfer Laboratory Manual (ME353IA)*, Experiments 8 & 9: Concentric Tube Heat Exchanger.
 2. **Yunus A. Çengel and Afshin J. Ghajar**, *Heat and Mass Transfer: Fundamentals and Applications*, 6th Edition, McGraw-Hill Education.
 3. **Frank P. Incropera, David P. DeWitt, Theodore L. Bergman, and Adrienne S. Lavine**, *Fundamentals of Heat and Mass Transfer*, 8th Edition, John Wiley & Sons.

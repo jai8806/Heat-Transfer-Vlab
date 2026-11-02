@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt
 import streamlit as st
 
 import heat_exchanger as hx
+import ml_classifier as mlc
 
 # ==============================================================================
 # 1. PAGE CONFIGURATION & THEME STYLING
@@ -496,7 +497,8 @@ tabs = st.tabs([
     "5. Lab Rig Mode",
     "6. Validation",
     "7. Theory & Equations",
-    "8. About & References"
+    "8. Flow arrangement classifier",
+    "9. About & References"
 ])
 
 
@@ -1199,9 +1201,279 @@ with tabs[6]:
 
 
 # ------------------------------------------------------------------------------
-# TAB 8: ABOUT & REFERENCES
+# TAB 8: FLOW ARRANGEMENT CLASSIFIER (ML EXTENSION)
 # ------------------------------------------------------------------------------
 with tabs[7]:
+    st.subheader("Flow Arrangement Diagnostic Classifier (Machine Learning Extension)")
+    st.caption(
+        "Classifies heat exchanger flow arrangement (Parallel, Counter, Cross Flow) "
+        "from arrangement-agnostic thermal and flow measurements as if internal plumbing were unknown."
+    )
+
+    st.markdown(
+        """
+        <div class="info-callout">
+            <strong>Diagnostic Extension Scope & Physical Ground Truth:</strong><br>
+            • <strong>Ground Truth:</strong> The analytical effectiveness-NTU relations in <code>heat_exchanger.py</code>
+            represent the governing physical ground truth and are never replaced by this ML model.<br>
+            • <strong>Physical Non-Uniqueness:</strong> Terminal temperatures alone do not uniquely separate Parallel
+            from Cross Flow in all operating regimes because their effectiveness curves overlap at moderate NTU and Cr.<br>
+            • <strong>Rig Boundary:</strong> Cross-flow data is simulation-only since the RVCE laboratory has concentric tube (parallel/counter) rigs only.<br>
+            • <strong>Agnostic Features:</strong> Model inputs exclude any arrangement-specific parameters (no plumbing/valve flags,
+            no ΔT1/ΔT2, no arrangement LMTD, and no F correction factor) to strictly prevent label leakage.
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+    # 1. Preset & Synchronization Controls
+    col_sync1, col_sync2, col_sync3 = st.columns([2, 2, 3])
+    with col_sync1:
+        sync_active = st.button("Sync with Active Simulation State", help="Pull temperatures, flow rates, and UA from current sidebar inputs.")
+    with col_sync2:
+        sync_benchmark = st.button("Load Benchmark Counter Sample", help="Load the 1000 W/K benchmark counter flow test point.")
+
+    # State management for classifier inputs
+    if "clf_th_in" not in st.session_state or sync_active:
+        st.session_state["clf_th_in"] = float(th_in_val)
+        st.session_state["clf_tc_in"] = float(tc_in_val)
+        st.session_state["clf_th_out"] = float(sim_selected.Th_out)
+        st.session_state["clf_tc_out"] = float(sim_selected.Tc_out)
+        st.session_state["clf_mh"] = float(mh_val)
+        st.session_state["clf_mc"] = float(mc_val)
+        st.session_state["clf_ua"] = float(ua_val)
+
+    if sync_benchmark:
+        st.session_state["clf_th_in"] = 90.0
+        st.session_state["clf_tc_in"] = 25.0
+        st.session_state["clf_th_out"] = 36.6
+        st.session_state["clf_tc_out"] = 51.7
+        st.session_state["clf_mh"] = 0.100
+        st.session_state["clf_mc"] = 0.200
+        st.session_state["clf_ua"] = 1000.0
+
+    st.markdown("#### 1. Measured Thermal & Hydrodynamic Inputs")
+    cin1, cin2, cin3 = st.columns(3)
+    with cin1:
+        clf_th_in = st.number_input("Hot Fluid Inlet Th,in [°C]", value=st.session_state["clf_th_in"], step=0.5, key="c_thin")
+        clf_th_out = st.number_input("Hot Fluid Outlet Th,out [°C]", value=st.session_state["clf_th_out"], step=0.5, key="c_thout")
+        clf_mh = st.number_input("Hot Mass Flow mh [kg/s]", value=st.session_state["clf_mh"], step=0.005, format="%.3f", key="c_mh")
+    with cin2:
+        clf_tc_in = st.number_input("Cold Fluid Inlet Tc,in [°C]", value=st.session_state["clf_tc_in"], step=0.5, key="c_tcin")
+        clf_tc_out = st.number_input("Cold Fluid Outlet Tc,out [°C]", value=st.session_state["clf_tc_out"], step=0.5, key="c_tcout")
+        clf_mc = st.number_input("Cold Mass Flow mc [kg/s]", value=st.session_state["clf_mc"], step=0.005, format="%.3f", key="c_mc")
+    with cin3:
+        include_ua_feat = st.checkbox("Include Conductance UA as Feature", value=True, help="Toggle Version A (with UA) vs Version B (pure terminal measurements without UA).")
+        if include_ua_feat:
+            clf_ua = st.number_input("Overall Conductance UA [W/K]", value=st.session_state["clf_ua"], step=25.0, key="c_ua")
+        else:
+            clf_ua = 1000.0
+            st.caption("Version B active: UA excluded from feature vector.")
+
+        clf_model_choice = st.selectbox(
+            "Classification Algorithm",
+            options=["Random Forest", "Decision Tree", "Logistic Regression"],
+            help="Select trained scikit-learn model for prediction."
+        )
+
+    # Sanity validation on inputs
+    if clf_th_in <= clf_tc_in or clf_th_in <= clf_th_out or clf_tc_out <= clf_tc_in:
+        st.markdown(
+            """
+            <div class="warning-callout">
+                <strong>Input Discrepancy:</strong> Temperatures must satisfy Th,in > Tc,in, Th,in > Th,out, and Tc,out > Tc,in
+                to reflect thermodynamic heat transfer.
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+    else:
+        # 2. Run ML Prediction & Physics Cross-Check
+        sample_inputs = {
+            "Th_in": clf_th_in, "Tc_in": clf_tc_in,
+            "Th_out": clf_th_out, "Tc_out": clf_tc_out,
+            "mh": clf_mh, "mc": clf_mc,
+            "UA": clf_ua if include_ua_feat else 1000.0
+        }
+
+        ml_res = mlc.predict_arrangement(clf_model_choice, include_ua=include_ua_feat, inputs=sample_inputs)
+        phys_res = mlc.physics_arrangement_check(
+            Th_in=clf_th_in, Tc_in=clf_tc_in,
+            Th_out=clf_th_out, Tc_out=clf_tc_out,
+            mh=clf_mh, mc=clf_mc,
+            UA=clf_ua if include_ua_feat else None
+        )
+
+        st.markdown("#### 2. Diagnostic Prediction & Physics Cross-Check")
+        c_res1, c_res2 = st.columns(2)
+
+        badge_class_map = {
+            "Parallel Flow": "badge-parallel",
+            "Counter Flow": "badge-counter",
+            "Cross Flow (Both Unmixed)": "badge-cross"
+        }
+
+        with c_res1:
+            st.markdown(
+                f"""
+                <div class="metric-card">
+                    <div class="metric-label">ML Diagnostic Classification ({clf_model_choice})</div>
+                    <div style="font-size: 1.6rem; font-weight: 700; margin: 6px 0;">
+                        <span class="{badge_class_map.get(ml_res['predicted_name'], 'badge-parallel')}">{ml_res['predicted_name']}</span>
+                    </div>
+                    <div style="font-size: 1.15rem; color: #0B2545; font-weight: 600; margin-bottom: 8px;">
+                        Prediction Confidence: <strong>{ml_res['confidence'] * 100.0:.1f} %</strong>
+                    </div>
+                    <div class="metric-desc">
+                        Feature set: <strong>{'Version A (With Conductance UA)' if include_ua_feat else 'Version B (Without UA)'}</strong><br>
+                        Computed Measured Effectiveness: <strong>{ml_res['computed_effectiveness']:.3f}</strong> | Heat Duty: <strong>{ml_res['computed_Q']:.1f} W</strong>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+            # Class probability distribution table
+            st.markdown("**Arrangement Probability Distribution:**")
+            prob_df = pd.DataFrame({
+                "Arrangement": ["Parallel Flow", "Counter Flow", "Cross Flow (Both Unmixed)"],
+                "Probability [%]": [
+                    f"{ml_res['probabilities']['parallel'] * 100.0:.1f} %",
+                    f"{ml_res['probabilities']['counter'] * 100.0:.1f} %",
+                    f"{ml_res['probabilities']['cross'] * 100.0:.1f} %"
+                ]
+            })
+            st.table(prob_df)
+
+        with c_res2:
+            st.markdown(
+                f"""
+                <div class="metric-card metric-card-teal">
+                    <div class="metric-label">Physics Ground-Truth Cross-Check (heat_exchanger.py)</div>
+                    <div style="font-size: 1.6rem; font-weight: 700; margin: 6px 0;">
+                        <span class="{badge_class_map.get(phys_res['closest_arrangement_name'], 'badge-counter')}">{phys_res['closest_arrangement_name']}</span>
+                    </div>
+                    <div style="font-size: 1.15rem; color: #0B2545; font-weight: 600; margin-bottom: 8px;">
+                        Analytical Discrepancy: <strong>|Δε| = {phys_res['min_deviation']:.4f}</strong>
+                    </div>
+                    <div class="metric-desc">
+                        Measured ε from heat balance: <strong>{phys_res['measured_effectiveness']:.3f}</strong> (at NTU = {phys_res['NTU']:.2f}, Cr = {phys_res['C_r']:.3f})
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+            st.markdown("**Theoretical Effectiveness at Same NTU & Cr:**")
+            phys_comp_df = pd.DataFrame({
+                "Arrangement": ["Parallel Flow", "Counter Flow", "Cross Flow (Both Unmixed)"],
+                "Theoretical ε": [
+                    f"{phys_res['theoretical_effectiveness']['parallel']:.3f}",
+                    f"{phys_res['theoretical_effectiveness']['counter']:.3f}",
+                    f"{phys_res['theoretical_effectiveness']['cross']:.3f}"
+                ],
+                "Discrepancy |ε_meas - ε_theo|": [
+                    f"{phys_res['deviations']['parallel']:.4f}",
+                    f"{phys_res['deviations']['counter']:.4f}",
+                    f"{phys_res['deviations']['cross']:.4f}"
+                ],
+                "Physics Match": [
+                    "Best Match" if phys_res['closest_arrangement_key'] == "parallel" else "—",
+                    "Best Match" if phys_res['closest_arrangement_key'] == "counter" else "—",
+                    "Best Match" if phys_res['closest_arrangement_key'] == "cross" else "—"
+                ]
+            })
+            st.table(phys_comp_df)
+
+    # 3. Model Performance, Confusion Matrices & Decision Tree Splits
+    st.markdown("---")
+    st.markdown("#### 3. Model Training & Validation Performance")
+    st.caption("Trained on 3,600 balanced synthetic samples (1,200 rows per class) on an 80/20 stratified test split.")
+
+    models_data = mlc.get_trained_models()
+    version_key = "with_ua" if include_ua_feat else "without_ua"
+    eval_pkg = models_data[version_key]
+
+    # Metrics Summary Table
+    metrics_records = []
+    for m_name in ["Decision Tree", "Random Forest", "Logistic Regression"]:
+        acc = eval_pkg["accuracy"][m_name]
+        rep = eval_pkg["classification_reports"][m_name]
+        metrics_records.append({
+            "Classification Model": m_name,
+            "Test Accuracy": f"{acc * 100.0:.2f} %",
+            "Precision (Parallel)": f"{rep['parallel']['precision']:.3f}",
+            "Recall (Parallel)": f"{rep['parallel']['recall']:.3f}",
+            "Precision (Counter)": f"{rep['counter']['precision']:.3f}",
+            "Recall (Counter)": f"{rep['counter']['recall']:.3f}",
+            "Precision (Cross)": f"{rep['cross']['precision']:.3f}",
+            "Recall (Cross)": f"{rep['cross']['recall']:.3f}",
+        })
+    st.table(pd.DataFrame(metrics_records))
+
+    col_cm, col_splits = st.columns([1, 1])
+
+    # Confusion Matrix Plot
+    with col_cm:
+        st.markdown(f"**Confusion Matrix: {clf_model_choice} ({eval_pkg['version_name']})**")
+        cm = eval_pkg["confusion_matrices"][clf_model_choice]
+
+        fig_cm, ax_cm = plt.subplots(figsize=(5.5, 4.4), dpi=120)
+        im = ax_cm.imshow(cm, interpolation="nearest", cmap=plt.cm.Blues)
+        ax_cm.set_title(f"Confusion Matrix: {clf_model_choice}", fontsize=11, fontweight="bold", color="#0B2545")
+
+        tick_marks = np.arange(len(mlc.CLASS_KEYS))
+        short_labels = ["Parallel", "Counter", "Cross"]
+        ax_cm.set_xticks(tick_marks)
+        ax_cm.set_xticklabels(short_labels, fontsize=9)
+        ax_cm.set_yticks(tick_marks)
+        ax_cm.set_yticklabels(short_labels, fontsize=9)
+
+        # Annotate numbers
+        thresh = cm.max() / 2.0
+        for i in range(cm.shape[0]):
+            for j in range(cm.shape[1]):
+                ax_cm.text(
+                    j, i, f"{cm[i, j]}",
+                    ha="center", va="center",
+                    color="white" if cm[i, j] > thresh else "#1A2530",
+                    fontsize=10, fontweight="bold"
+                )
+
+        ax_cm.set_ylabel("True Class", fontsize=10, fontweight="bold")
+        ax_cm.set_xlabel("Predicted Class", fontsize=10, fontweight="bold")
+        fig_cm.tight_layout()
+        st.pyplot(fig_cm)
+        plt.close(fig_cm)
+
+    # Decision Tree Plain Words Interpretation
+    with col_splits:
+        st.markdown("**Decision Tree Primary Splits in Plain Words:**")
+        for split_desc in eval_pkg["dt_plain_splits"]:
+            st.markdown(
+                f"""
+                <div class="info-callout" style="margin-bottom: 8px;">
+                    {split_desc}
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+        st.markdown(
+            """
+            <div class="metric-desc" style="margin-top: 10px;">
+                <strong>Key Physical Pattern Learned by Trees:</strong><br>
+                High effectiveness values ($\varepsilon > 0.85$) uniquely isolate Counter Flow because Parallel Flow is asymptotically bounded at $\varepsilon \le 1/(1+Cr) \le 50\%-100\%$. The primary classification challenge lies in differentiating Cross Flow from Parallel Flow at low-to-moderate effectiveness where their theoretical curves run close together.
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+
+# ------------------------------------------------------------------------------
+# TAB 9: ABOUT & REFERENCES
+# ------------------------------------------------------------------------------
+with tabs[8]:
     st.subheader("About the Project")
     st.markdown(
         """
@@ -1219,10 +1491,11 @@ with tabs[7]:
         1. Direct simulation of Logarithmic Mean Temperature Difference (LMTD) and Number of Transfer Units (effectiveness-NTU) formulations.
         2. Direct side-by-side comparative benchmarking of **Parallel**, **Counter**, and **Cross Flow** heat exchangers under strictly identical operating conditions.
         3. Bridging physical laboratory testing (RVCE Experiments 8 & 9 concentric tube rig) with analytical hydrodynamic and boundary layer theory (Dittus-Boelter equations).
+        4. Diagnostic Machine Learning Extension: Classifying internal flow arrangements from arrangement-agnostic thermal measurements while maintaining first-principles physics as ground truth.
 
         #### Methodological Framework
-        - **No Black-Box or Machine Learning Models:** All thermal duties, temperatures, and effectiveness curves are calculated from first-principles thermodynamic conservation equations.
-        - **Decoupled Architecture:** Pure physics functions are maintained in `heat_exchanger.py` with static type hints and docstrings; `app.py` serves exclusively as the presentation layer.
+        - **First-Principles Foundation:** All thermal duties, temperatures, and effectiveness curves are calculated from first-principles thermodynamic conservation equations in `heat_exchanger.py`.
+        - **Decoupled Architecture:** Pure physics functions are maintained in `heat_exchanger.py` with static type hints and docstrings; `ml_classifier.py` houses dataset generation and scikit-learn models; `app.py` serves exclusively as the presentation layer.
         - **Rig Validation:** Verified against benchmark cases with maximum deviation < 0.1% (well within the prescribed 1.5% acceptance tolerance).
 
         #### Software Limitations & Boundary
@@ -1230,6 +1503,7 @@ with tabs[7]:
         - **No Pressure Drop Model:** Friction factors, pressure drops ($\\Delta P$), and pumping power requirements are omitted.
         - **Cross Flow Rig Data:** The RVCE physical laboratory possesses concentric tube rigs for parallel and counter flow only. Cross flow is an analytical simulation model and does not correspond to physical rig hardware.
         - **Fluid Property Lookup:** Water thermo-physical properties must be evaluated from standard thermodynamic data handbooks at bulk mean temperatures.
+        - **ML Scope:** The ML classifier is a diagnostic tool for flow arrangement identification; it is not a laminar/turbulent regime classifier.
 
         ---
 
@@ -1239,3 +1513,4 @@ with tabs[7]:
         3. **Frank P. Incropera, David P. DeWitt, Theodore L. Bergman, and Adrienne S. Lavine**, *Fundamentals of Heat and Mass Transfer*, 8th Edition, John Wiley & Sons.
         """
     )
+
