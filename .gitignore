@@ -1,0 +1,20 @@
+# Python Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+
+# Byte-compiled / optimized files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Logs and databases
+*.log
+*.sqlite3
+
+# OS / Editor specific
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
