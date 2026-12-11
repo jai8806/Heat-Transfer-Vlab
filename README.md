@@ -6,6 +6,8 @@
 **Course:** Heat Transfer Lab (ME353IA) — Experiential Learning (EL) Component  
 **Group No.:** Group No. 2  
 
+**▶ Live app: [rvce-hx-vlab.streamlit.app](https://rvce-hx-vlab.streamlit.app/)** (no install needed; runs in any browser, best on a laptop or tablet in landscape)
+
 ---
 
 ## 1. Project Aim & Objectives
