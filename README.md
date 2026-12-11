@@ -26,9 +26,22 @@ The first tab is a working replica of the RVCE parallel/counter flow bench (Expe
 - **Guided procedure:** the lab manual procedure as a live checklist that ticks itself off as the student operates the bench, plus the valve chart.
 - **Lab notebook → observation table:** students copy readings off the indicator (channel by channel) and the rotameter floats. Each recorded trial is worked through the lab manual calculation sheet (sections A–I). Water properties come at bulk mean temperatures (Çengel Table A-9); Re, Nu, hᵢ, hₒ and U follow, with U<sub>exp</sub> compared against U<sub>theory</sub>, plus graphs and an auto-generated result and inference.
 
-Files: `components/hx_bench/index.html` (the bench, a dependency-free Streamlit component) and `virtual_lab.py` (tab layout and calculation sheet).
-
 The rig model uses the same correlations as `heat_exchanger.calc_lab_rig_analysis`: Dittus–Boelter for turbulent flow, and the manual's Hausen developing-flow correlation for laminar flow. So U<sub>exp</sub> from virtual readings agrees with U<sub>theory</sub> to within a few percent (sensor noise).
+
+### Cross flow bench (virtual extension)
+
+The RVCE laboratory has concentric-tube rigs only. A second bench tab therefore adds an air–water cross flow rig, so all three arrangements can be tested hands-on. It reuses the same console hardware: MCB, geyser, rotameter, temperature indicator, channel selector, lamps and cam switches.
+- **Apparatus:** a galvanised 250 × 250 mm duct with a bell-mouth intake, and a radiator core (12 flat tubes, 1.6 × 36 mm, aluminium plate fins at 2 mm pitch, 250 × 250 × 40 mm) between header tanks, seen through an acrylic window. An axial blower with a speed regulator draws the air, and a hot-wire anemometer probe feeds a green velocity display. Thermocouples: T1 water in, T2 water out, T3 air in, T4 air out (a 3-point averaging rake), T5 ambient.
+- **Model:** a finite-volume grid solution of the unmixed–unmixed core (10 × 10 cells on the bench, 40 × 40 for the theory column) with first-order sensor lags. Air side: laminar developing flow between parallel plates (Nu = 7.54 + 0.03 Gz / (1 + 0.016 Gz<sup>2/3</sup>)), with fin efficiency tanh(mL)/mL. Water side: the same correlation in the flat tubes. UA ≈ 95–105 W/K, so NTU is about 1–1.5, roughly ten times the concentric rig's.
+- **Calculation sheet (A–I):**
+  - Q<sub>w</sub>, Q<sub>a</sub> (air ṁ = ρ(T3)·V·A<sub>duct</sub>), C<sub>min</sub>, C<sub>r</sub> and ε.
+  - NTU by inverting the cross flow ε–NTU relation; UA and U<sub>air</sub>.
+  - Counterflow-basis LMTD, P, R and the correction factor F = Q/(UA·ΔT<sub>lm,cf</sub>).
+  - Theoretical h<sub>a</sub>, η<sub>f</sub>, η<sub>o</sub>, h<sub>w</sub> and UA, and the predicted ε, outlet temperatures and F.
+  - Plots of ε and UA against air velocity, and F against P with theoretical F curves.
+- **Three-arrangement comparison:** every trial from both benches is placed on the ε–NTU chart against its own theoretical curve. A grouped bar chart then shows what parallel, cross and counter flow would give at each trial's measured NTU and C<sub>r</sub>.
+
+Files: `components/hx_bench/index.html` (both benches in one dependency-free Streamlit component; the `rig` argument selects `concentric` or `cross`, and opening the file directly with `?rig=cross` runs it standalone) and `virtual_lab.py` (tab layout and calculation sheets). The cross rig geometry and theory are in `heat_exchanger.py` (`CROSS_RIG`, `calc_crossflow_rig_theory`, `invert_ntu_cross_unmixed`, `solve_crossflow_grid`, `air_properties`).
 
 ---
 
@@ -88,8 +101,8 @@ d:/5th sem/HT EL/
 ├── ml_classifier.py            # ML dataset generator, model training (scikit-learn), and evaluation
 ├── flow_arrangement_dataset.csv # Balanced synthetic physics-labelled training dataset (3,600 rows)
 ├── app.py                      # Streamlit user interface & publication-grade Matplotlib plots
-├── virtual_lab.py              # Virtual Lab Experiment tab: bench, observation table, A–I calculation sheet
-├── components/hx_bench/        # Interactive replica of the lab bench (HTML/SVG/JS Streamlit component)
+├── virtual_lab.py              # Virtual Lab Experiment tab: two benches, observation tables, A–I calculation sheets, 3-way comparison
+├── components/hx_bench/        # Interactive benches: concentric replica + cross flow rig (HTML/SVG/JS Streamlit component)
 ├── validation.py               # Automated benchmark validation script
 ├── requirements.txt            # Python package dependencies
 ├── .streamlit/
