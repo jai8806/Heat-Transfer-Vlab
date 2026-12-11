@@ -17,6 +17,7 @@ import streamlit as st
 
 import heat_exchanger as hx
 import ml_classifier as mlc
+import virtual_lab as vl
 
 # ==============================================================================
 # 1. PAGE CONFIGURATION & THEME STYLING
@@ -26,7 +27,7 @@ st.set_page_config(
     page_title="Heat Exchanger Virtual Laboratory | RVCE ME353IA",
     page_icon=None,
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 # Custom CSS adhering strictly to the required restrained palette:
@@ -208,6 +209,17 @@ st.markdown(
         font-size: 0.96rem;
         color: #14532D;
     }
+
+    /* Virtual lab hero */
+    .lab-hero {
+        background: linear-gradient(135deg, #0B2545 0%, #13315C 60%, #177E89 140%);
+        color: #fff; border-radius: 10px; padding: 20px 24px; margin: 6px 0 14px 0;
+        box-shadow: 0 8px 24px rgba(11,37,69,.18);
+    }
+    .lab-hero-k { font-size: .76rem; letter-spacing: .14em; text-transform: uppercase; color: #9fd6dc; font-weight: 700; }
+    .lab-hero-t { font-size: 1.45rem; font-weight: 750; margin: 4px 0 8px 0; color: #fff; }
+    .lab-hero-s { font-size: .93rem; color: #dbe6f0; max-width: 1100px; }
+    .stTabs [data-baseweb="tab-list"] button:first-child p { font-weight: 800; color: #177E89; }
 
     /* Form Controls & Labels */
     .stSlider label, .stNumberInput label, .stSelectbox label {
@@ -489,7 +501,8 @@ sim_all = hx.solve_all_arrangements(
 # 6. TABBED INTERFACE (8 COMPREHENSIVE SECTIONS)
 # ==============================================================================
 
-tabs = st.tabs([
+tabs_all = st.tabs([
+    "Virtual Lab Experiment",
     "1. Simulator",
     "2. Comparison",
     "3. Temperature Profiles",
@@ -501,6 +514,14 @@ tabs = st.tabs([
     "9. About & References"
 ])
 
+
+tabs = tabs_all[1:]
+
+# ------------------------------------------------------------------------------
+# TAB 0: VIRTUAL LAB EXPERIMENT (interactive replica of the RVCE bench)
+# ------------------------------------------------------------------------------
+with tabs_all[0]:
+    vl.render_virtual_lab_tab()
 
 # ------------------------------------------------------------------------------
 # TAB 1: SIMULATOR (SINGLE ARRANGEMENT COMPLETE VIEW)
@@ -1460,7 +1481,7 @@ with tabs[7]:
             )
 
         st.markdown(
-            """
+            r"""
             <div class="metric-desc" style="margin-top: 10px;">
                 <strong>Key Physical Pattern Learned by Trees:</strong><br>
                 High effectiveness values ($\varepsilon > 0.85$) uniquely isolate Counter Flow because Parallel Flow is asymptotically bounded at $\varepsilon \le 1/(1+Cr) \le 50\%-100\%$. The primary classification challenge lies in differentiating Cross Flow from Parallel Flow at low-to-moderate effectiveness where their theoretical curves run close together.

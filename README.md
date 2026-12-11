@@ -17,6 +17,21 @@ This virtual laboratory module is developed to provide mechanical engineering st
 
 ---
 
+## 1A. Virtual Lab Experiment (interactive bench)
+
+The first tab is a working replica of the RVCE parallel/counter flow bench (Experiments 8 & 9), drawn from the lab's own rig:
+- **Apparatus:** the panel with brass nameplate, cold and hot water rotameters (0–2 LPM) with needle valves, the digital temperature indicator, the 8-channel selector, MAINS/HEATER lamps and the CONSOLE/HEATER cam switches. Also the spec plate, the 3 kW instant geyser (HEATING/CUTOFF lamps), the wall MCB and the supply tap. The rope-lagged tube-in-tube exchanger has flanges, thermocouples T1–T6 and four ball valves (V1–V4) that select parallel or counter flow.
+- **Live rig behaviour:** geyser warm-up with a thermostat (≈60 °C) and line and exchanger transport lags. Readings drift to steady state. Thermocouples carry calibration offsets and noise, and the display reads to 0.1 °C. A safety cut-out trips if the heater runs without water. Time acceleration runs at 1×, 5×, 20× or 60×.
+- **Visualisation:** a cutaway view of the annulus and inner tube, coloured by local temperature with moving flow arrows. Flow-path overlay, hover identification of every component, a data logger (T1–T6 trends) and a stopwatch.
+- **Guided procedure:** the lab manual procedure as a live checklist that ticks itself off as the student operates the bench, plus the valve chart.
+- **Lab notebook → observation table:** students copy readings off the indicator (channel by channel) and the rotameter floats. Each recorded trial is worked through the lab manual calculation sheet (sections A–I). Water properties come at bulk mean temperatures (Çengel Table A-9); Re, Nu, hᵢ, hₒ and U follow, with U<sub>exp</sub> compared against U<sub>theory</sub>, plus graphs and an auto-generated result and inference.
+
+Files: `components/hx_bench/index.html` (the bench, a dependency-free Streamlit component) and `virtual_lab.py` (tab layout and calculation sheet).
+
+The rig model uses the same correlations as `heat_exchanger.calc_lab_rig_analysis`: Dittus–Boelter for turbulent flow, and the manual's Hausen developing-flow correlation for laminar flow. So U<sub>exp</sub> from virtual readings agrees with U<sub>theory</sub> to within a few percent (sensor noise).
+
+---
+
 ## 2. Theoretical Framework & Governing Physics
 
 ### 2.1 Heat Capacity Rates & Capacity Ratio
@@ -55,7 +70,7 @@ $$LMTD = \frac{\Delta T_1 - \Delta T_2}{\ln(\Delta T_1 / \Delta T_2)}$$
 - **Reynolds Numbers:**
   $$Re_i = \frac{4 \dot{m}_h}{\pi d_i \mu_h}, \quad Re_o = \frac{4 \dot{m}_c}{\pi (D_i + d_i) \mu_c}$$
 - **Nusselt Number Correlations:**
-  - Laminar ($Re < 2300$): $Nu = 3.66$
+  - Laminar ($Re < 2300$, lab manual / Hausen): $Nu = 3.66 + \dfrac{0.0668\,(d/L)\,Re\,Pr}{1 + 0.04\,[(d/L)\,Re\,Pr]^{2/3}}$
   - Turbulent ($Re \ge 2300$, Dittus-Boelter):
     $$Nu_i = 0.023 \cdot Re_i^{0.8} \cdot Pr_h^{0.3} \quad (\text{cooling hot fluid, } n = 0.3)$$
     $$Nu_o = 0.023 \cdot Re_o^{0.8} \cdot Pr_c^{0.4} \quad (\text{heating cold fluid, } n = 0.4)$$
@@ -73,6 +88,8 @@ d:/5th sem/HT EL/
 ├── ml_classifier.py            # ML dataset generator, model training (scikit-learn), and evaluation
 ├── flow_arrangement_dataset.csv # Balanced synthetic physics-labelled training dataset (3,600 rows)
 ├── app.py                      # Streamlit user interface & publication-grade Matplotlib plots
+├── virtual_lab.py              # Virtual Lab Experiment tab: bench, observation table, A–I calculation sheet
+├── components/hx_bench/        # Interactive replica of the lab bench (HTML/SVG/JS Streamlit component)
 ├── validation.py               # Automated benchmark validation script
 ├── requirements.txt            # Python package dependencies
 ├── .streamlit/

@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Parallel and Counter Flow Heat Exchanger: Virtual Bench</title>
+<style>
+  :root{
+    --ink:#16202b; --muted:#5d6b78; --line:#d9dee3; --card:#ffffff; --bg:#f3f5f7;
+    --hot:#d9472b; --cold:#1f6fd1; --teal:#177E89; --navy:#0B2545;
+  }
+  *{box-sizing:border-box}
+  html,body{overflow:hidden;margin:0;padding:0;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);font-size:14px}
+  #app{padding:2px 2px 8px}
+  /* ---------- top status strip ---------- */
+  .strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#0f1b27;color:#dfe7ef;border-radius:10px 10px 0 0;padding:9px 14px;font-size:12.5px}
+  .strip .title{font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:12px;color:#fff}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:#1c2b3a;border:1px solid #2b3d50;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:#4b5a68;box-shadow:0 0 0 2px rgba(255,255,255,.04)}
+  .dot.on{background:#3ddc84;box-shadow:0 0 8px #3ddc84}
+  .dot.warn{background:#ffb020;box-shadow:0 0 8px #ffb020}
+  .dot.err{background:#ff4d4d;box-shadow:0 0 8px #ff4d4d}
+  .spacer{flex:1}
+  .seg{display:inline-flex;border:1px solid #2b3d50;border-radius:8px;overflow:hidden}
+  .seg button{background:#16232f;color:#cfd8e1;border:0;padding:4px 10px;font-size:12px;cursor:pointer}
+  .seg button.active{background:var(--teal);color:#fff}
+  .tgl{background:#16232f;color:#cfd8e1;border:1px solid #2b3d50;border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer}
+  .tgl.active{background:#234a55;border-color:#2f7d88;color:#fff}
+  /* ---------- stage ---------- */
+  .stage{position:relative;background:#cfd3cc;border-radius:0 0 10px 10px;overflow:hidden;box-shadow:0 10px 30px rgba(15,27,39,.18)}
+  svg#bench{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none}
+  .hit{cursor:pointer}
+  .hit:hover{filter:url(#hoverGlow)}
+  #tip{position:absolute;pointer-events:none;background:rgba(12,20,29,.94);color:#eef3f8;padding:8px 11px;border-radius:8px;font-size:12px;max-width:290px;line-height:1.45;box-shadow:0 6px 18px rgba(0,0,0,.3);opacity:0;transition:opacity .12s;z-index:5}
+  #tip b{color:#fff;display:block;margin-bottom:2px;font-size:12.5px}
+  #toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#fff3f0;color:#8a1f0f;border:1px solid #f3b7aa;padding:8px 14px;border-radius:8px;font-size:13px;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.18);opacity:0;transition:opacity .2s;pointer-events:none;max-width:80%;text-align:center}
+  #toast.info{background:#eef8f9;color:#0d5a62;border-color:#a9d8dd}
+  /* ---------- bottom panels ---------- */
+  .grid{display:grid;grid-template-columns:1.05fr 1fr 1.15fr;gap:12px;margin-top:12px}
+  @media (max-width:1100px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .card h4{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px}
+  .card h4 .badge{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:600;font-size:11.5px;padding:2px 8px;border-radius:999px;background:#eef2f5;color:#41505e}
+  ol.proc{margin:0;padding:0;list-style:none;counter-reset:s}
+  ol.proc li{counter-increment:s;display:flex;gap:9px;align-items:flex-start;padding:5px 0;border-bottom:1px dashed #edf0f2;font-size:13px;line-height:1.4;color:#3b4855}
+  ol.proc li:last-child{border-bottom:0}
+  ol.proc li::before{content:counter(s);flex:0 0 22px;height:22px;border-radius:50%;background:#eef2f5;color:#5d6b78;font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:-1px}
+  ol.proc li.done{color:#1d6b3a}
+  ol.proc li.done::before{content:"\2713";background:#1e8449;color:#fff}
+  ol.proc li.now{color:#0B2545;font-weight:600}
+  ol.proc li.now::before{background:var(--teal);color:#fff}
+  table.vchart{width:100%;border-collapse:collapse;margin-top:8px;font-size:12.5px}
+  table.vchart th,table.vchart td{border:1px solid #e3e7eb;padding:4px 6px;text-align:center}
+  table.vchart th{background:#f4f6f8;color:#41505e;font-weight:600}
+  td.o{color:#1e8449;font-weight:700} td.c{color:#a33;font-weight:600}
+  .nb-row{display:grid;grid-template-columns:118px 1fr 92px;gap:6px;align-items:center;margin-bottom:6px}
+  .nb-row label{font-size:12.5px;color:#41505e}
+  .nb-row label small{color:#8a96a2}
+  .nb-row input{width:100%;padding:5px 8px;border:1px solid #cfd6dc;border-radius:6px;font:600 14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#0B2545;background:#fbfcfd}
+  .nb-row input.filled{background:#f1faf3;border-color:#9fd3ae}
+  .btn{border:1px solid #cfd6dc;background:#fff;border-radius:6px;padding:5px 8px;font-size:12px;cursor:pointer;color:#24313d;white-space:nowrap}
+  .btn:hover{background:#f3f6f8}
+  .btn.primary{background:var(--navy);color:#fff;border-color:var(--navy);padding:8px 12px;font-weight:600;font-size:13px}
+  .btn.primary:hover{background:#13355f}
+  .btn.teal{background:var(--teal);border-color:var(--teal);color:#fff}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .arrsel{display:flex;gap:6px;margin-bottom:9px}
+  .arrsel button{flex:1;padding:6px;border:1px solid #cfd6dc;border-radius:6px;background:#fff;cursor:pointer;font-weight:600;font-size:12.5px;color:#41505e}
+  .arrsel button.active{background:#0B2545;color:#fff;border-color:#0B2545}
+  .note{font-size:12px;color:#6a7783;line-height:1.45;margin-top:6px}
+  .warnline{font-size:12px;color:#9a4b00;background:#fff7e8;border:1px solid #f6d9a8;border-radius:6px;padding:5px 8px;margin-top:6px;display:none}
+  canvas#logger{width:100%;height:190px;display:block;background:#0c141d;border-radius:8px}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 12px;font-size:11.5px;color:#41505e;margin-top:6px}
+  .legend span{display:inline-flex;align-items:center;gap:5px}
+  .legend i{width:12px;height:3px;border-radius:2px;display:inline-block}
+  .sw{font:700 22px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#0B2545;letter-spacing:.04em}
+  .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+  .kv div{background:#f6f8fa;border:1px solid #e6eaee;border-radius:6px;padding:5px 7px;font-size:11px;color:#5d6b78}
+  .kv b{display:block;font:700 14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#0B2545}
+  .trials{font-size:12px;color:#41505e;margin-top:8px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="strip">
+    <span class="title">Virtual Bench</span>
+    <span class="pill"><span class="dot" id="dMains"></span>Mains</span>
+    <span class="pill"><span class="dot" id="dWater"></span><span id="tWater">Water off</span></span>
+    <span class="pill"><span class="dot" id="dHeat"></span><span id="tHeat">Heater off</span></span>
+    <span class="pill"><span class="dot" id="dMode"></span><span id="tMode">Valves: no flow path</span></span>
+    <span class="pill"><span class="dot" id="dSteady"></span><span id="tSteady">Not steady</span></span>
+    <span class="spacer"></span>
+    <span style="color:#8fa1b3">Time</span>
+    <span class="seg" id="speedSeg">
+      <button data-s="1">1×</button><button data-s="5" class="active">5×</button><button data-s="20">20×</button><button data-s="60">60×</button>
+    </span>
+    <button class="tgl active" id="btnCut">Cutaway view</button>
+    <button class="tgl active" id="btnFlow">Flow paths</button>
+    <button class="tgl" id="btnLabels">Labels</button>
+  </div>
+  <div class="stage" id="stage">
+    <svg id="bench" viewBox="0 0 1600 900" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div id="tip"></div>
+    <div id="toast"></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h4>Procedure <span class="badge" id="procBadge">Step 1 of 9</span></h4>
+      <ol class="proc" id="proc"></ol>
+      <table class="vchart">
+        <tr><th>Arrangement</th><th>V1<br><small>L-in</small></th><th>V2<br><small>L-out</small></th><th>V3<br><small>R-in</small></th><th>V4<br><small>R-out</small></th><th>Cold T<sub>ci</sub>/T<sub>co</sub></th></tr>
+        <tr><td>Parallel</td><td class="c">Close</td><td class="o">Open</td><td class="o">Open</td><td class="c">Close</td><td>T3 / T4</td></tr>
+        <tr><td>Counter</td><td class="o">Open</td><td class="c">Close</td><td class="c">Close</td><td class="o">Open</td><td>T6 / T5</td></tr>
+      </table>
+      <div class="note">Hot water always enters at the right (T1, from the geyser) and leaves at the left (T2).</div>
+    </div>
+
+    <div class="card">
+      <h4>Lab notebook <span class="badge" id="trialBadge">0 trials recorded</span></h4>
+      <div class="arrsel" id="arrSel">
+        <button data-a="parallel">Parallel flow (Exp 8)</button>
+        <button data-a="counter" class="active">Counter flow (Exp 9)</button>
+      </div>
+      <div id="nb"></div>
+      <div class="warnline" id="nbWarn"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn teal" id="btnScan">Scan all channels</button>
+        <button class="btn" id="btnClearNb">Clear entries</button>
+        <span class="spacer" style="flex:1"></span>
+        <button class="btn primary" id="btnRecord">Add to observation table</button>
+      </div>
+      <div class="note">Turn the <b>channel selector</b> on the panel, then press <i>take</i> to copy what the temperature indicator shows. Read the flow rates off the rotameter floats.</div>
+    </div>
+
+    <div class="card">
+      <h4>Data logger &amp; stopwatch <span class="badge" id="simClock">t = 0:00</span></h4>
+      <canvas id="logger" width="900" height="380"></canvas>
+      <div class="legend" id="legend"></div>
+      <div class="row" style="margin-top:10px;justify-content:space-between">
+        <span class="sw" id="sw">00:00.0</span>
+        <span class="row">
+          <button class="btn" id="swStart">Start</button>
+          <button class="btn" id="swReset">Reset</button>
+        </span>
+      </div>
+      <div class="kv">
+        <div>Hot flow<b id="kvH">0.00 LPM</b></div>
+        <div>Cold flow<b id="kvC">0.00 LPM</b></div>
+        <div>Selected<b id="kvSel">T1</b></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   0. Streamlit component protocol (no build step, plain postMessage)
+   ===================================================================== */
+const ST = {
+  send(type, data){ window.parent.postMessage(Object.assign({isStreamlitMessage:true, type}, data||{}), "*"); },
+  ready(){ this.send("streamlit:componentReady", {apiVersion:1}); },
+  _h:0, height(){ const h = Math.ceil(document.getElementById("app").getBoundingClientRect().height) + 6; if (Math.abs(h - this._h) < 3) return; this._h = h; this.send("streamlit:setFrameHeight", {height: h}); },
+  value(v){ this.send("streamlit:setComponentValue", {value:v, dataType:"json"}); }
+};
+let lastClearNonce = null;
+window.addEventListener("message", ev => {
+  const d = ev.data || {};
+  if (d.type !== "streamlit:render") return;
+  const a = d.args || {};
+  if (a.clear_nonce !== undefined && a.clear_nonce !== lastClearNonce){
+    if (lastClearNonce !== null){ trials = []; pushTrials(); }
+    lastClearNonce = a.clear_nonce;
+  }
+  updateTrialBadge();
+  ST.height();
+});
+
+/* =====================================================================
+   1. Physical constants of the RVCE rig (wall chart + lab manual)
+   ===================================================================== */
+const RIG = { di:0.0127, Do:0.025, L:1.0 };
+RIG.As = Math.PI*RIG.di*RIG.L;          // inside surface area, m2
+RIG.Dh = RIG.Do - RIG.di;               // annulus hydraulic diameter, m
+const GEYSER = { P:3000, M:0.9, set:60.0, band:1.2 };  // 3 kW instant heater, thermostat
+const AMB = 27.0 + (Math.random()-0.5)*0.8;
+const TSUP = 25.8 + (Math.random()-0.5)*1.0;
+const QMAX = 2.0;                        // rotameter full scale, LPM
+
+// Cengel & Ghajar Table A-9 (same table as heat_exchanger.water_properties)
+const WT = [
+ [10,999.7,4194,0.580,1.307e-3,9.45],[15,999.1,4185,0.589,1.138e-3,8.09],[20,998.0,4182,0.598,1.002e-3,7.01],
+ [25,997.0,4180,0.607,0.891e-3,6.14],[30,996.0,4178,0.615,0.798e-3,5.42],[35,994.0,4178,0.623,0.720e-3,4.83],
+ [40,992.1,4179,0.631,0.653e-3,4.32],[45,990.1,4180,0.637,0.596e-3,3.91],[50,988.1,4181,0.644,0.547e-3,3.55],
+ [55,985.2,4183,0.649,0.504e-3,3.25],[60,983.3,4185,0.654,0.467e-3,2.99],[65,980.4,4187,0.659,0.433e-3,2.75],
+ [70,977.5,4190,0.663,0.404e-3,2.55],[75,974.7,4193,0.667,0.378e-3,2.38],[80,971.8,4197,0.670,0.355e-3,2.22],
+ [90,965.3,4206,0.675,0.315e-3,1.96]];
+function props(T){
+  T = Math.min(Math.max(T, WT[0][0]), WT[WT.length-1][0]);
+  let i = 0; while (i < WT.length-2 && WT[i+1][0] < T) i++;
+  const a = WT[i], b = WT[i+1], f = (T-a[0])/(b[0]-a[0]);
+  const v = k => a[k] + f*(b[k]-a[k]);
+  return {rho:v(1), cp:v(2), k:v(3), mu:v(4), Pr:v(5)};
+}
+function nuLaminar(Re, Pr, d){ const gz = (d/RIG.L)*Re*Pr; return 3.66 + 0.0668*gz/(1+0.04*Math.pow(gz,2/3)); }
+function epsOf(mode, N, Cr){
+  if (mode === "parallel") return (1-Math.exp(-N*(1+Cr)))/(1+Cr);
+  if (Math.abs(1-Cr) < 1e-6) return N/(1+N);
+  const e = Math.exp(-N*(1-Cr)); return (1-e)/(1-Cr*e);
+}
+// Steady-state tube-in-tube solution with properties at bulk mean temperatures (manual procedure)
+function rigSteady(Thi, Tci, qh, qc, mode){
+  let Tho = Thi-3, Tco = Tci+3, out = null;
+  for (let it=0; it<8; it++){
+    const ph = props((Thi+Tho)/2), pc = props((Tci+Tco)/2);
+    const mh = qh/60*ph.rho/1000, mc = qc/60*pc.rho/1000;
+    const Rei = 4*mh/(Math.PI*RIG.di*ph.mu);
+    const Reo = 4*mc/(Math.PI*(RIG.Do+RIG.di)*pc.mu);
+    const Nui = Rei < 2300 ? nuLaminar(Rei, ph.Pr, RIG.di) : 0.023*Math.pow(Rei,0.8)*Math.pow(ph.Pr,0.3);
+    const Nuo = Reo < 2300 ? nuLaminar(Reo, pc.Pr, RIG.Dh) : 0.023*Math.pow(Reo,0.8)*Math.pow(pc.Pr,0.4);
+    const hi = Nui*ph.k/RIG.di, ho = Nuo*pc.k/RIG.Dh;
+    const U = hi*ho/(hi+ho), UA = U*RIG.As;
+    const Ch = mh*ph.cp, Cc = mc*pc.cp, Cmin = Math.min(Ch,Cc), Cmax = Math.max(Ch,Cc);
+    const eps = epsOf(mode, UA/Cmin, Cmin/Cmax);
+    const Q = eps*Cmin*(Thi-Tci);
+    Tho = Thi - Q/Ch; Tco = Tci + Q/Cc;
+    out = {Tho, Tco, U, eps, Q, Rei, Reo};
+  }
+  return out;
+}
+
+/* =====================================================================
+   2. Rig state
+   ===================================================================== */
+const S = {
+  mcb:false, console:false, heater:false, tap:false,
+  qhSet:0.0, qcSet:0.0,            // needle valve settings (LPM)
+  V:{V1:false, V2:false, V3:false, V4:false},
+  ch:1,
+  Tg:AMB, T1:AMB, Tho:AMB, TaL:AMB, TaR:AMB,
+  B:{V1:AMB, V2:AMB, V3:AMB, V4:AMB},
+  element:false, tripped:false, dryT:0,
+  t:0, speed:5, cut:true, flowViz:true, labels:false,
+  everHeated:false, everRecorded:false, coolDown:0,
+  disp:"", dispVal:null
+};
+const OFFS = {}; for (let i=1;i<=7;i++) OFFS[i] = (Math.random()-0.5)*0.24;   // thermocouple calibration offsets
+
+function valveMode(){
+  const ins = [], outs = [];
+  if (S.V.V1) ins.push("L"); if (S.V.V3) ins.push("R");
+  if (S.V.V2) outs.push("L"); if (S.V.V4) outs.push("R");
+  if (!ins.length || !outs.length) return "blocked";
+  if (ins.length===1 && outs.length===1){
+    if (ins[0]==="R" && outs[0]==="L") return "parallel";
+    if (ins[0]==="L" && outs[0]==="R") return "counter";
+    return "short";
+  }
+  return "mixed";
+}
+const powered = () => S.mcb && S.console;
+const qh = () => S.tap ? S.qhSet : 0;
+const qc = () => (S.tap && valveMode()!=="blocked") ? S.qcSet : 0;
+
+/* =====================================================================
+   3. Dynamics (first-order lags towards the instantaneous steady state)
+   ===================================================================== */
+function lag(x, target, tau, dt){ return x + (target-x)*(1-Math.exp(-dt/Math.max(tau,0.05))); }
+function physics(dt){
+  const QH = qh(), QC = qc(), mode = valveMode();
+  // --- geyser with thermostat
+  const heaterCmd = powered() && S.heater && !S.tripped;
+  if (heaterCmd){
+    if (S.Tg > GEYSER.set + GEYSER.band) S.element = false;
+    else if (S.Tg < GEYSER.set - GEYSER.band) S.element = true;
+  } else S.element = false;
+  if (heaterCmd && QH <= 0.001){ S.dryT += dt; if (S.dryT > 12){ S.tripped = true; S.element = false; toast("Safety cut-out operated: heater switched on without water flow. Turn the HEATER switch OFF, open the water supply, then try again.", false, 6000); } }
+  else S.dryT = Math.max(0, S.dryT - dt);
+  const mh = QH/60;
+  const P = S.element ? GEYSER.P : 0;
+  if (S.element) S.everHeated = true;
+  S.Tg += dt*(mh*4180*(TSUP - S.Tg) + P - 1.5*(S.Tg-AMB))/(GEYSER.M*4180);
+  // --- insulated line geyser -> exchanger inlet
+  if (QH > 0.01) S.T1 = lag(S.T1, S.Tg - 0.018*(S.Tg-AMB), 4 + 9/QH, dt);
+  else S.T1 = lag(S.T1, AMB, 420, dt);
+  // --- exchanger
+  const tauH = QH>0.01 ? 6 + 7.6/QH : 300, tauC = QC>0.01 ? 8 + 21.8/QC : 400;
+  let tHo, tL, tR;
+  const coldThrough = (mode==="parallel"||mode==="counter") && QC>0.01;
+  if (QH>0.01 && coldThrough){
+    const r = rigSteady(S.T1, TSUP, QH, QC, mode);
+    tHo = r.Tho;
+    if (mode==="parallel"){ tR = TSUP; tL = r.Tco; } else { tL = TSUP; tR = r.Tco; }
+  } else if (QH>0.01){                // annulus stagnant / short-circuited
+    tHo = S.T1 - 0.25; const m = (S.T1 + S.Tho)/2 - 4; tL = m; tR = m;
+    if (QC>0.01){ if (S.V.V1||S.V.V2) tL = TSUP+0.5; if (S.V.V3||S.V.V4) tR = TSUP+0.5; }
+  } else {                            // inner tube stagnant
+    const m = (S.TaL + S.TaR)/2;
+    tHo = (m + AMB)/2;
+    tL = coldThrough ? TSUP + 0.2 : (S.Tho + AMB)/2;
+    tR = coldThrough ? TSUP + 0.2 : (S.Tho + AMB)/2;
+  }
+  S.Tho = lag(S.Tho, tHo, tauH, dt);
+  S.TaL = lag(S.TaL, tL, coldThrough?tauC:260, dt);
+  S.TaR = lag(S.TaR, tR, coldThrough?tauC:260, dt);
+  // --- branch thermowells
+  const flowIn = k => QC>0.01 && S.V[k];
+  const br = (k, isInlet, endT) => {
+    if (flowIn(k)) S.B[k] = lag(S.B[k], isInlet ? TSUP : endT, 3, dt);
+    else S.B[k] = lag(S.B[k], 0.55*endT + 0.45*AMB, 140, dt);
+  };
+  br("V1", true, S.TaL); br("V2", false, S.TaL); br("V3", true, S.TaR); br("V4", false, S.TaR);
+  if (!S.heater && S.everHeated) S.coolDown += (QH>0.01 ? dt : 0);
+  S.t += dt;
+}
+function trueT(ch){
+  switch(ch){
+    case 1: return S.T1; case 2: return S.Tho;
+    case 3: return S.B.V3; case 4: return S.B.V2;
+    case 5: return S.B.V4; case 6: return S.B.V1;
+    case 7: return AMB; default: return null;
+  }
+}
+function readT(ch){
+  const t = trueT(ch); if (t === null) return null;
+  return Math.round((t + OFFS[ch] + gauss()*0.035)*10)/10;
+}
+function gauss(){ let u=0,v=0; while(!u)u=Math.random(); while(!v)v=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+
+/* =====================================================================
+   4. SVG construction helpers
+   ===================================================================== */
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("bench");
+function el(tag, attrs, parent){
+  const e = document.createElementNS(NS, tag);
+  for (const k in (attrs||{})) e.setAttribute(k, attrs[k]);
+  (parent||svg).appendChild(e); return e;
+}
+function g(attrs, parent){ return el("g", attrs, parent); }
+function txt(x, y, s, attrs, parent){ const t = el("text", Object.assign({x, y}, attrs||{}), parent); t.textContent = s; return t; }
+const TIPS = new Map();
+function tip(node, title, body){ node.classList.add("hit"); TIPS.set(node, [title, body]); }
+
+function defs(){
+  const d = el("defs");
+  d.innerHTML = `
+  <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9e5da"/><stop offset="1" stop-color="#dcd7ca"/></linearGradient>
+  <linearGradient id="dado" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6a99f"/><stop offset="1" stop-color="#9a9d93"/></linearGradient>
+  <linearGradient id="greenWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f6f45"/><stop offset="1" stop-color="#2f5d37"/></linearGradient>
+  <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a7a46"/><stop offset=".5" stop-color="#2f6a3b"/><stop offset="1" stop-color="#245a30"/></linearGradient>
+  <radialGradient id="floorSheen" cx=".5" cy=".2" r=".7"><stop offset="0" stop-color="#ffffff" stop-opacity=".18"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+  <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f8f6"/><stop offset="1" stop-color="#e9ebe8"/></linearGradient>
+  <linearGradient id="teak" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9c5a2c"/><stop offset=".5" stop-color="#b8743f"/><stop offset="1" stop-color="#8e4f25"/></linearGradient>
+  <linearGradient id="teakV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8743f"/><stop offset="1" stop-color="#8a4c22"/></linearGradient>
+  <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e7cf7d"/><stop offset=".45" stop-color="#c9a544"/><stop offset=".55" stop-color="#b8922f"/><stop offset="1" stop-color="#d9bb5f"/></linearGradient>
+  <linearGradient id="brassPlate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8f8a6e"/><stop offset=".5" stop-color="#a8a284"/><stop offset="1" stop-color="#7d7860"/></linearGradient>
+  <linearGradient id="steelV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f6f8"/><stop offset=".35" stop-color="#c3c9cf"/><stop offset=".6" stop-color="#9aa2aa"/><stop offset="1" stop-color="#d7dce0"/></linearGradient>
+  <linearGradient id="steelH" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9aa2aa"/><stop offset=".4" stop-color="#eef1f3"/><stop offset=".7" stop-color="#b9c0c6"/><stop offset="1" stop-color="#8e979f"/></linearGradient>
+  <linearGradient id="copperV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3b48a"/><stop offset=".4" stop-color="#c8743f"/><stop offset=".75" stop-color="#9b4f22"/><stop offset="1" stop-color="#d08a5a"/></linearGradient>
+  <linearGradient id="gunmetal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6d6a5e"/><stop offset=".45" stop-color="#b3ad97"/><stop offset="1" stop-color="#5f5c51"/></linearGradient>
+  <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff" stop-opacity=".55"/><stop offset=".18" stop-color="#e9f3f6" stop-opacity=".25"/><stop offset=".55" stop-color="#ffffff" stop-opacity=".05"/><stop offset=".8" stop-color="#cfe2e8" stop-opacity=".25"/><stop offset="1" stop-color="#ffffff" stop-opacity=".5"/></linearGradient>
+  <linearGradient id="acrylic" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#dfe9ec"/><stop offset=".2" stop-color="#ffffff"/><stop offset=".8" stop-color="#f2f7f8"/><stop offset="1" stop-color="#cfdade"/></linearGradient>
+  <linearGradient id="rope" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".0"/><stop offset=".25" stop-color="#fff" stop-opacity=".18"/><stop offset=".6" stop-color="#000" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
+  <pattern id="lagging" width="9" height="46" patternUnits="userSpaceOnUse" patternTransform="skewX(-28)">
+    <rect width="9" height="46" fill="#e8e2d3"/>
+    <rect x="0" y="0" width="1.6" height="46" fill="#bdb4a0"/>
+    <rect x="1.6" y="0" width="1.2" height="46" fill="#f7f3ea"/>
+    <rect x="5" y="0" width="0.8" height="46" fill="#d3cbb8"/>
+  </pattern>
+  <pattern id="laggingThin" width="7" height="20" patternUnits="userSpaceOnUse" patternTransform="skewX(-30)">
+    <rect width="7" height="20" fill="#e6e0d0"/><rect width="1.3" height="20" fill="#bbb29d"/><rect x="1.3" width="1" height="20" fill="#f7f3ea"/>
+  </pattern>
+  <linearGradient id="hoseY" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b8912a"/><stop offset=".45" stop-color="#f2d36d"/><stop offset="1" stop-color="#a47d1e"/></linearGradient>
+  <linearGradient id="geyser" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d9d3ad"/><stop offset=".35" stop-color="#fbf8e4"/><stop offset=".7" stop-color="#efe9c9"/><stop offset="1" stop-color="#c9c29b"/></linearGradient>
+  <radialGradient id="geyserHi" cx=".35" cy=".25" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  <radialGradient id="lampOff" cx=".38" cy=".32" r=".7"><stop offset="0" stop-color="#d56a6a"/><stop offset=".6" stop-color="#7a1414"/><stop offset="1" stop-color="#4a0a0a"/></radialGradient>
+  <radialGradient id="lampOn" cx=".38" cy=".32" r=".7"><stop offset="0" stop-color="#fff2e8"/><stop offset=".35" stop-color="#ff4a2a"/><stop offset="1" stop-color="#b80f0f"/></radialGradient>
+  <radialGradient id="knob" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#6b7178"/><stop offset=".6" stop-color="#25292e"/><stop offset="1" stop-color="#0d0f11"/></radialGradient>
+  <radialGradient id="knobW" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#dfe3e6"/><stop offset="1" stop-color="#aab2b8"/></radialGradient>
+  <radialGradient id="ledG" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#d6ffd9"/><stop offset=".5" stop-color="#22c24a"/><stop offset="1" stop-color="#0c6b23"/></radialGradient>
+  <radialGradient id="ledR" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffd9d9"/><stop offset=".5" stop-color="#ee2a2a"/><stop offset="1" stop-color="#7a0b0b"/></radialGradient>
+  <radialGradient id="ledOff" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#8b8f86"/><stop offset="1" stop-color="#3b3e38"/></radialGradient>
+  <linearGradient id="cutawayHot" x1="0" y1="0" x2="1" y2="0" id2="h"><stop id="hgL" offset="0" stop-color="#e0533a"/><stop id="hgR" offset="1" stop-color="#e0533a"/></linearGradient>
+  <linearGradient id="cutawayCold" x1="0" y1="0" x2="1" y2="0"><stop id="cgL" offset="0" stop-color="#2c7be5"/><stop id="cgR" offset="1" stop-color="#2c7be5"/></linearGradient>
+  <linearGradient id="tubeShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".3" stop-color="#fff" stop-opacity=".05"/><stop offset=".75" stop-color="#000" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
+  <filter id="shadow" x="-10%" y="-10%" width="120%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dx="0" dy="6"/><feComponentTransfer><feFuncA type="linear" slope=".28"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="softShadow" x="-20%" y="-20%" width="140%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="2.2"/><feOffset dx="1" dy="2.5"/><feComponentTransfer><feFuncA type="linear" slope=".35"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="segGlow" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="hoverGlow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#2fb3c1" flood-opacity=".95"/></filter>
+  <filter id="blur8"><feGaussianBlur stdDeviation="8"/></filter>
+  <filter id="noise" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .05 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+  `;
+}
+
+/* =====================================================================
+   5. Scene: room, wall charts, table, panel
+   ===================================================================== */
+const R = {};   // references to dynamic nodes
+function scene(){
+  // room
+  el("rect",{x:0,y:0,width:1600,height:470,fill:"url(#wall)"});
+  el("rect",{x:0,y:0,width:1600,height:470,fill:"#000",filter:"url(#noise)",opacity:.6});
+  el("rect",{x:0,y:470,width:1600,height:70,fill:"url(#dado)"});
+  el("rect",{x:0,y:494,width:1600,height:5,fill:"#7d8077"});
+  el("rect",{x:0,y:540,width:1600,height:120,fill:"url(#greenWall)"});
+  el("rect",{x:0,y:536,width:1600,height:5,fill:"#c9ccc2"});
+  el("rect",{x:0,y:660,width:1600,height:240,fill:"url(#floor)"});
+  el("rect",{x:0,y:660,width:1600,height:3,fill:"#1d4a27"});
+  el("ellipse",{cx:820,cy:760,rx:700,ry:120,fill:"url(#floorSheen)"});
+  // door frame at right
+  el("rect",{x:1528,y:60,width:72,height:600,fill:"#c6c3bb"});
+  el("rect",{x:1520,y:52,width:14,height:612,fill:"url(#teak)"});
+  for (let i=0;i<5;i++) txt(1548, 130+i*110, "LUVIH", {fill:"#a7a49b","font-size":15,"font-weight":700,transform:`rotate(-90 1548 ${130+i*110})`,opacity:.55});
+
+  // wall title board + spec chart (replicates the lab wall)
+  const wb = g({filter:"url(#softShadow)"});
+  el("rect",{x:470,y:20,width:400,height:40,rx:2,fill:"#3946a0"},wb);
+  el("rect",{x:474,y:24,width:392,height:32,fill:"none",stroke:"#e7e9f6","stroke-width":1.4},wb);
+  txt(670,46,"HEAT EXCHANGER (PARALLEL FLOW AND COUNTER FLOW)",{textLength:370,lengthAdjust:"spacingAndGlyphs",fill:"#fff","font-size":15,"font-weight":800,"text-anchor":"middle","letter-spacing":".02em","font-family":"Impact, 'Arial Narrow', Arial, sans-serif"},wb);
+  const sc = g({filter:"url(#softShadow)"});
+  el("rect",{x:448,y:70,width:444,height:156,fill:"#fbfbf8",stroke:"#9aa",'stroke-width':1},sc);
+  el("rect",{x:455,y:77,width:430,height:142,fill:"none",stroke:"#1f2a55","stroke-width":2},sc);
+  txt(670,98,"DEPARTMENT OF MECHANICAL ENGINEERING",{fill:"#1f2a6b","font-size":13,"font-weight":800,"text-anchor":"middle","font-family":"Georgia, serif"},sc);
+  el("line",{x1:455,y1:106,x2:885,y2:106,stroke:"#1f2a55","stroke-width":1.5},sc);
+  el("rect",{x:582,y:111,width:176,height:17,rx:8.5,fill:"#e0313b"},sc);
+  txt(670,124,"HEAT TRANSFER LABORATORY",{fill:"#fff","font-size":10.5,"font-weight":800,"text-anchor":"middle","font-family":"Georgia, serif"},sc);
+  txt(670,142,"HEAT EXCHANGER (PARALLEL FLOW AND COUNTER FLOW)",{fill:"#1f2a6b","font-size":9.5,"font-weight":700,"text-anchor":"middle","font-family":"Georgia, serif"},sc);
+  const spec = [["1. Diameter of the inner tube (Hot Fluid)",": dᵢ = 12.7 mm"],["2. Diameter of the outer tube (Cold Fluid)",": dₒ = 25 mm"],["3. Length of the pipe (Annular pipe)",": L = 1000 mm"],["4. Volumetric flow rate",": 0.5 to 1 LPM"]];
+  txt(500,158,"Specifications",{fill:"#c22","font-size":8.5,"font-weight":700,"font-family":"Georgia, serif"},sc);
+  spec.forEach((r,i)=>{ txt(492,172+i*13,r[0],{fill:"#1b2340","font-size":8.6,"font-weight":700,"font-family":"Georgia, serif"},sc); txt(730,172+i*13,r[1],{fill:"#1b2340","font-size":8.6,"font-weight":700,"font-family":"Georgia, serif"},sc); });
+  tip(sc,"Wall specification chart","Rig geometry used in every calculation: inner copper tube dᵢ = 12.7 mm (hot water), annulus outer tube dₒ = 25 mm (cold water), length L = 1000 mm, flow 0.5–1 LPM.");
+
+  // MCB enclosure + socket on wall
+  const mcb = g({filter:"url(#softShadow)"});
+  el("rect",{x:1030,y:150,width:62,height:84,rx:3,fill:"#f2f2ef",stroke:"#c8c8c2"},mcb);
+  el("rect",{x:1036,y:156,width:50,height:10,fill:"#e8e8e3"},mcb);
+  txt(1040,164,"ABB",{fill:"#d01c1c","font-size":8,"font-weight":800},mcb);
+  el("rect",{x:1042,y:182,width:38,height:34,rx:2,fill:"#fff",stroke:"#bbb"},mcb);
+  R.mcbLever = el("rect",{x:1056,y:188,width:10,height:12,rx:1.5,fill:"#2a2f35"},mcb);
+  R.mcbFlag = el("rect",{x:1049,y:204,width:24,height:6,fill:"#2fa24a"},mcb);
+  txt(1061,228,"MCB",{fill:"#666","font-size":8,"text-anchor":"middle"},mcb);
+  mcb.addEventListener("click",()=>{ S.mcb=!S.mcb; if(!S.mcb){ } click(); });
+  tip(mcb,"Mains MCB (wall)","Miniature circuit breaker feeding the bench. Switch it ON before the console. Switch it OFF last at the end of the experiment.");
+  const sock = g({filter:"url(#softShadow)"});
+  el("rect",{x:1104,y:170,width:86,height:44,rx:3,fill:"#f7f7f4",stroke:"#cfcfc8"},sock);
+  el("rect",{x:1114,y:178,width:26,height:28,rx:2,fill:"#eee",stroke:"#bbb"},sock);
+  [[1121,186],[1133,186],[1127,198]].forEach(p=>el("circle",{cx:p[0],cy:p[1],r:2.2,fill:"#444"},sock));
+  el("rect",{x:1150,y:182,width:30,height:20,rx:2,fill:"#fff",stroke:"#bbb"},sock);
+  el("rect",{x:1160,y:186,width:10,height:12,rx:1,fill:"#e33"},sock);
+  el("path",{d:"M1127 206 C1125 240,1150 250,1188 262",stroke:"#1b1b1b","stroke-width":4,fill:"none"},sock);
+
+  // wall supply tap (right) with green hose
+  const tap = g({});
+  el("rect",{x:1452,y:560,width:16,height:60,fill:"url(#steelH)"},tap);
+  el("rect",{x:1440,y:596,width:44,height:13,rx:4,fill:"url(#steelV)"},tap);
+  el("path",{d:"M1482 602 q14 0 14 14 v12",stroke:"url(#steelH)","stroke-width":9,fill:"none"},tap);
+  R.tapHandle = g({transform:"rotate(0 1460 590)"},tap);
+  el("rect",{x:1445,y:583,width:30,height:9,rx:4.5,fill:"#2a66c9",stroke:"#1b4a99"},R.tapHandle);
+  el("circle",{cx:1460,cy:588,r:5,fill:"url(#steelV)"},tap);
+  el("rect",{x:1438,y:560,width:44,height:56,fill:"transparent"},tap);
+  tap.addEventListener("click",()=>{ S.tap=!S.tap; click(); });
+  tip(tap,"Water supply tap","Main water supply for both streams. Open it before switching the heater on. The equipment must never be run without water.");
+  R.hoseGreen = el("path",{d:"M1496 626 C1500 720,1420 760,1340 740 S1200 700,1180 690",stroke:"#1e6b3a","stroke-width":11,fill:"none","stroke-linecap":"round"});
+  el("path",{d:"M1496 626 C1500 720,1420 760,1340 740 S1200 700,1180 690",stroke:"#3c9a5e","stroke-width":3,fill:"none",opacity:.6,"stroke-linecap":"round"});
+  // floor drain
+  el("ellipse",{cx:168,cy:850,rx:44,ry:12,fill:"#1c3d24"});
+  el("ellipse",{cx:168,cy:848,rx:36,ry:9,fill:"#59605a"});
+  for (let i=-3;i<=3;i++) el("line",{x1:168+i*9,y1:841,x2:168+i*9,y2:855,stroke:"#2d322e","stroke-width":2});
+}
+
+function table(){
+  // shadow on floor
+  el("ellipse",{cx:820,cy:892,rx:640,ry:16,fill:"#000",opacity:.25,filter:"url(#blur8)"});
+  const legC = "#5b6168";
+  const leg = (x)=>{ el("rect",{x,y:676,width:16,height:216,fill:legC}); el("rect",{x:x+2,y:676,width:4,height:216,fill:"#7c838b"}); };
+  // under-table hoses (drawn first, behind legs)
+  R.under = g({});
+  leg(250); leg(1360); leg(330); leg(1280);
+  el("rect",{x:250,y:840,width:1126,height:10,fill:legC});
+  el("rect",{x:330,y:868,width:966,height:8,fill:"#4d535a"});
+  // cable tray
+  el("rect",{x:300,y:690,width:16,height:140,fill:"#8f969c",opacity:.9});
+  for(let y=696;y<826;y+=9) el("rect",{x:303,y,width:10,height:4,fill:"#5c636a"});
+  // tabletop
+  el("rect",{x:210,y:648,width:1210,height:22,fill:"#f3f4f2",filter:"url(#shadow)"});
+  el("rect",{x:210,y:664,width:1210,height:10,fill:"url(#teakV)"});
+  el("rect",{x:210,y:648,width:1210,height:3,fill:"#fff"});
+}
+
+function panel(){
+  const p = g({filter:"url(#shadow)"});
+  el("rect",{x:262,y:258,width:1090,height:392,fill:"url(#teakV)"},p);
+  el("rect",{x:268,y:264,width:1078,height:386,fill:"url(#panel)"},p);
+  el("rect",{x:268,y:264,width:1078,height:386,fill:"#000",filter:"url(#noise)",opacity:.35},p);
+  // brass nameplate
+  const np = g({filter:"url(#softShadow)"});
+  el("rect",{x:520,y:274,width:520,height:30,rx:2,fill:"url(#brass)"},np);
+  el("rect",{x:520,y:274,width:520,height:30,rx:2,fill:"none",stroke:"#8c6d1f","stroke-width":1},np);
+  txt(780,295,"PARALLEL AND COUNTER FLOW HEAT EXCHANGER",{fill:"#2c2410","font-size":17,"font-weight":800,"text-anchor":"middle","letter-spacing":".06em","font-family":"'Times New Roman', Georgia, serif"},np);
+  // small logo plate top-left
+  el("rect",{x:286,y:280,width:24,height:24,rx:3,fill:"#c5ccd3",stroke:"#8994a0",transform:"rotate(-6 298 292)"});
+  el("rect",{x:291,y:285,width:14,height:14,rx:2,fill:"#2b5aa6",transform:"rotate(-6 298 292)"});
+}
+function labelPlate(x, y, w, text, parent){
+  const gp = g({},parent);
+  const lines = text.split("|");
+  el("rect",{x:x-w/2,y,width:w,height:5+10*lines.length,rx:1.5,fill:"url(#brassPlate)",stroke:"#5e5a46","stroke-width":.6},gp);
+  lines.forEach((ln,i)=>txt(x,y+11+i*10,ln,{fill:"#f4f1e2","font-size":8.2,"font-weight":700,"text-anchor":"middle","letter-spacing":".04em"},gp));
+  return gp;
+}
+
+/* =====================================================================
+   6. Instruments
+   ===================================================================== */
+function rotameter(key, x, label){
+  const G = g({});
+  const top = 318, bot = 462, h = bot-top;
+  // mounting fittings
+  el("rect",{x:x-20,y:top-16,width:40,height:14,rx:3,fill:"url(#steelV)"},G);
+  el("rect",{x:x-20,y:bot+2,width:40,height:14,rx:3,fill:"url(#steelV)"},G);
+  // acrylic body
+  el("rect",{x:x-17,y:top-4,width:34,height:h+8,rx:4,fill:"url(#acrylic)",stroke:"#aebbc0","stroke-width":1},G);
+  // inner bore
+  el("rect",{x:x-6,y:top,width:12,height:h,fill:"#e6f1f5",stroke:"#bfd3da","stroke-width":.6},G);
+  R[key+"Water"] = el("rect",{x:x-6,y:top,width:12,height:h,fill:"#9cc9e6",opacity:0},G);
+  // scale 0..2 LPM
+  for (let i=0;i<=20;i++){
+    const yy = bot - 8 - (h-16)*i/20;
+    const major = i%5===0;
+    el("line",{x1:x+6,y1:yy,x2:x+(major?13:10),y2:yy,stroke:"#7a1d1d","stroke-width":major?1:.6},G);
+    if (major) txt(x+15,yy+3,(i/10).toFixed(1),{fill:"#7a1d1d","font-size":6.5,"font-weight":700},G);
+  }
+  txt(x-12,top+12,"LPM",{fill:"#7a1d1d","font-size":6,"font-weight":700,transform:`rotate(-90 ${x-12} ${top+12})`},G);
+  // float (stainless bob)
+  R[key+"Float"] = g({},G);
+  el("path",{d:`M${x-5.5} -4 L${x+5.5} -4 L${x+3} 5 L${x-3} 5 Z`,fill:"url(#steelH)",stroke:"#5d656c","stroke-width":.6},R[key+"Float"]);
+  el("rect",{x:x-6,y:-5,width:12,height:2.2,fill:"#7c868f"},R[key+"Float"]);
+  // glass highlight
+  el("rect",{x:x-17,y:top-4,width:34,height:h+8,rx:4,fill:"url(#glass)"},G);
+  // badge
+  el("rect",{x:x-11,y:top+4,width:22,height:9,rx:1,fill:"#fff",stroke:"#9ab"},G);
+  txt(x,top+11,"FLOW",{fill:"#2a5aa6","font-size":5.5,"font-weight":800,"text-anchor":"middle"},G);
+  // needle valve knob
+  const kn = g({},G);
+  el("rect",{x:x-4,y:bot+16,width:8,height:10,fill:"url(#steelH)"},kn);
+  el("circle",{cx:x,cy:bot+34,r:12,fill:"url(#knob)",stroke:"#000","stroke-width":.6},kn);
+  R[key+"Knob"] = el("line",{x1:x,y1:bot+34,x2:x,y2:bot+24,stroke:"#d8dde2","stroke-width":1.6,"stroke-linecap":"round"},kn);
+  labelPlate(x, bot+52, 84, label, G);
+  // +/- buttons
+  const mk = (dx, s, delta) => {
+    const b = g({},G);
+    el("circle",{cx:x+dx,cy:bot+34,r:8,fill:"#fff",stroke:"#9aa6b0"},b);
+    txt(x+dx,bot+37.6,s,{fill:"#24313d","font-size":12,"font-weight":800,"text-anchor":"middle"},b);
+    holdRepeat(b, ()=>{ const k = key==="rh"?"qhSet":"qcSet"; S[k] = Math.min(QMAX, Math.max(0, Math.round((S[k]+delta)*100)/100)); });
+    tip(b, delta>0?"Open needle valve":"Close needle valve", "Click or hold to change the flow. Read the flow rate at the top edge of the float.");
+  };
+  mk(-26,"−",-0.05); mk(26,"+",0.05);
+  kn.addEventListener("wheel",e=>{ e.preventDefault(); const k = key==="rh"?"qhSet":"qcSet"; S[k]=Math.min(QMAX,Math.max(0,Math.round((S[k]+(e.deltaY<0?0.05:-0.05))*100)/100)); },{passive:false});
+  tip(kn, label.replace("|"," ").replace("ROTAMETER","Rotameter needle valve"), "Turn (mouse wheel, or the − / + buttons) to set the flow. Rotameter range 0–2 LPM; the experiment uses 0.5–1 LPM.");
+  tip(G.firstChild.nextSibling.nextSibling, label.replace("|"," "), "Variable-area flowmeter. The stainless float rises until its weight balances the drag. Read the flow at the float's top edge.");
+  R[key] = {x, top, bot, h};
+}
+function holdRepeat(node, fn){
+  let t1=null, t2=null;
+  const stop = ()=>{ clearTimeout(t1); clearInterval(t2); };
+  node.addEventListener("mousedown", e=>{ e.preventDefault(); fn(); click(); t1 = setTimeout(()=>{ t2 = setInterval(fn, 70); }, 380); });
+  node.addEventListener("mouseup", stop); node.addEventListener("mouseleave", stop);
+}
+
+// seven segment display
+const SEGS = {a:[3,0,16,4],b:[18,3,4,16],c:[18,21,4,16],d:[3,36,16,4],e:[0,21,4,16],f:[0,3,4,16],g:[3,18,16,4]};
+const DIG = {"0":"abcdef","1":"bc","2":"abged","3":"abgcd","4":"fgbc","5":"afgcd","6":"afgedc","7":"abc","8":"abcdefg","9":"abcdfg","-":"g"," ":""};
+function indicator(){
+  const G = g({});
+  const x0=560, y0=330;
+  el("rect",{x:x0-6,y:y0-6,width:172,height:76,rx:3,fill:"#2b2f33",filter:"url(#softShadow)"},G);
+  el("rect",{x:x0,y:y0,width:160,height:64,rx:2,fill:"#4a5056"},G);
+  el("rect",{x:x0+8,y:y0+7,width:144,height:40,rx:2,fill:"#1a0505"},G);
+  R.digits = [];
+  for (let d=0; d<4; d++){
+    const dg = g({transform:`translate(${x0+18+d*31},${y0+11}) scale(.82) skewX(-6)`},G);
+    const segs = {};
+    for (const s in SEGS){ const r = SEGS[s]; segs[s] = el("rect",{x:r[0],y:r[1],width:r[2],height:r[3],rx:1.6,fill:"#3a0b0b"},dg); }
+    R.digits.push(segs);
+  }
+  R.dp = el("circle",{cx:x0+18+2*31+21,cy:y0+43,r:2.2,fill:"#3a0b0b"},G);
+  txt(x0+150,y0+20,"°C",{fill:"#ff5b4a","font-size":8,"font-weight":700,"text-anchor":"end",opacity:.9},G);
+  el("rect",{x:x0+8,y:y0+7,width:144,height:18,fill:"#fff",opacity:.05},G);
+  el("rect",{x:x0+12,y:y0+51,width:46,height:8,rx:1,fill:"#cfd3d6"},G);
+  txt(x0+35,y0+57.5,"PARAMETRIC",{fill:"#333","font-size":5,"font-weight":700,"text-anchor":"middle"},G);
+  txt(x0+148,y0+58,"TI-14",{fill:"#ccc","font-size":7,"font-weight":700,"text-anchor":"end"},G);
+  labelPlate(x0+80, y0+76, 132, "TEMPERATURE INDICATOR", G);
+  tip(G,"Digital temperature indicator","Shows the thermocouple selected on the channel selector, to 0.1 °C. Wait until it stops drifting (steady state) before you write it down.");
+}
+function selector(){
+  const G = g({});
+  const cx=880, cy=362;
+  el("rect",{x:cx-74,y:cy-38,width:148,height:76,rx:3,fill:"#2b2f33",filter:"url(#softShadow)"},G);
+  el("rect",{x:cx-68,y:cy-32,width:136,height:64,rx:2,fill:"#9fd0e8"},G);
+  el("rect",{x:cx-68,y:cy-32,width:136,height:64,rx:2,fill:"url(#glass)",opacity:.5},G);
+  txt(cx-58,cy+27,"8 CHANNEL SELECTOR",{fill:"#123","font-size":5.6,"font-weight":700},G);
+  txt(cx+58,cy+27,"PARAMETRIC",{fill:"#123","font-size":5.6,"font-weight":700,"text-anchor":"end"},G);
+  R.chNums = [];
+  for (let i=1;i<=8;i++){
+    const ang = (-135 + (i-1)*270/7) * Math.PI/180;
+    const nx = cx + Math.sin(ang)*25, ny = cy - 4 - Math.cos(ang)*21;
+    const n = g({},G);
+    el("rect",{x:nx-5,y:ny-5,width:10,height:10,rx:1,fill:"#fff",stroke:"#456","stroke-width":.5},n);
+    R.chNums.push(txt(nx,ny+3,String(i),{fill:"#123","font-size":7,"font-weight":800,"text-anchor":"middle"},n));
+    n.addEventListener("click",e=>{ e.stopPropagation(); S.ch=i; click(); });
+    n.classList.add("hit");
+  }
+  const kn = g({},G);
+  el("circle",{cx,cy:cy-4,r:13,fill:"url(#knobW)",stroke:"#8a949c"},kn);
+  R.selPtr = el("path",{d:`M${cx} ${cy-4} m-2 0 l2 -12 l2 12 z`,fill:"#333"},kn);
+  kn.addEventListener("click",()=>{ S.ch = S.ch%8+1; click(); });
+  labelPlate(cx, cy+44, 110, "CHANNEL SELECTOR", G);
+  tip(kn,"Channel selector (8-way)","Click to step through channels, or click a number. T1 hot in · T2 hot out · T3/T4 cold in/out (parallel) · T5/T6 cold out/in (counter) · T7 ambient · T8 spare.");
+  R.selCenter = [cx, cy-4];
+}
+function lamp(x, y, label, key){
+  const G = g({});
+  el("circle",{cx:x,cy:y,r:13,fill:"url(#steelV)",stroke:"#7a838b"},G);
+  R[key] = el("circle",{cx:x,cy:y,r:9,fill:"url(#lampOff)"},G);
+  R[key+"Glow"] = el("circle",{cx:x,cy:y,r:16,fill:"#ff3b20",opacity:0,filter:"url(#blur8)"},G);
+  labelPlate(x, y+20, 70, label, G);
+  tip(G, label+" indicator", key==="lMains" ? "Lights when the console is energised." : "Lights when the heater circuit to the geyser is switched on.");
+}
+function rotary(x, y, label, key){
+  const G = g({});
+  el("rect",{x:x-22,y:y-22,width:44,height:44,rx:3,fill:"#f5c400",stroke:"#b38c00",filter:"url(#softShadow)"},G);
+  el("circle",{cx:x,cy:y,r:15,fill:"#f9d84a",stroke:"#c79e00","stroke-width":.8},G);
+  txt(x-13,y-12,"0",{fill:"#222","font-size":6.5,"font-weight":800,"text-anchor":"middle"},G);
+  txt(x+13,y-12,"1",{fill:"#222","font-size":6.5,"font-weight":800,"text-anchor":"middle"},G);
+  txt(x,y-15,"OFF",{fill:"#222","font-size":5,"font-weight":800,"text-anchor":"middle"},G);
+  R[key] = g({transform:`rotate(-45 ${x} ${y})`},G);
+  el("rect",{x:x-4,y:y-16,width:8,height:32,rx:3,fill:"#d81e1e",stroke:"#8d0f0f","stroke-width":.8},R[key]);
+  el("rect",{x:x-2,y:y-14,width:2,height:12,rx:1,fill:"#ff8b7f",opacity:.8},R[key]);
+  el("circle",{cx:x,cy:y,r:6,fill:"#b51616"},R[key]);
+  labelPlate(x, y+27, 74, label, G);
+  R[key+"xy"] = [x,y];
+  G.addEventListener("click",()=>{
+    if (key==="swConsole"){ S.console = !S.console; }
+    else { S.heater = !S.heater; if (!S.heater && S.tripped){ S.tripped=false; S.dryT=0; toast("Safety cut-out reset.", true); } }
+    click();
+  });
+  tip(G, label+" switch", key==="swConsole" ? "Cam switch energising the console: temperature indicator, lamps and heater circuit." : "Switches the instant water heater (geyser). Only switch it on after hot water is flowing through the rotameter.");
+}
+function specPlate(){
+  const G = g({filter:"url(#softShadow)"});
+  const x=1012,y=380,w=170,h=134;
+  el("rect",{x,y,width:w,height:h,rx:2,fill:"url(#brassPlate)",stroke:"#5b5743"},G);
+  el("rect",{x:x+4,y:y+4,width:w-8,height:h-8,fill:"none",stroke:"#d9d4bb","stroke-width":.6},G);
+  const lines = ["SPECIFICATIONS","INNER TUBE MATERIAL: COPPER (HOT WATER)","INNER DIA OF TUBE: 12.7 MM (dᵢ)","OUTER TUBE MATERIAL: STAINLESS STEEL","(COLD WATER) ANNULUS DIA: 25 MM (dₒ)","LENGTH OF TUBE: 1000 MM","TEMPERATURE POINTS","T1 = HOT WATER INLET","T2 = HOT WATER OUTLET","FOR PARALLEL FLOW","T3 = COLD WATER INLET  T4 = COLD WATER OUTLET","FOR COUNTER FLOW","T5 = COLD WATER OUTLET  T6 = COLD WATER INLET"];
+  lines.forEach((s,i)=> txt(x+w/2,y+16+i*9.4,s,{fill:"#f6f3e3","font-size":i===0||i===6?7:5.8,"font-weight":i===0||i===6?800:600,"text-anchor":"middle","letter-spacing":".02em"},G));
+  tip(G,"Equipment specification plate","Thermocouple map. T1/T2 are on the hot inner tube. T3–T6 sit on the four cold-water branch pipes, so which pair you read depends on the flow arrangement.");
+  const st = g({filter:"url(#softShadow)"});
+  el("rect",{x:1196,y:470,width:138,height:28,rx:1.5,fill:"url(#brassPlate)",stroke:"#5b5743"},st);
+  txt(1265,482,"DO NOT OPERATE THE EQUIPMENT",{fill:"#fff3e8","font-size":6.6,"font-weight":800,"text-anchor":"middle"},st);
+  txt(1265,492,"WITHOUT WATER SUPPLY",{fill:"#fff3e8","font-size":6.6,"font-weight":800,"text-anchor":"middle"},st);
+}
+function geyser(){
+  const G = g({});
+  // wall bracket + body shadow
+  el("ellipse",{cx:1262,cy:236,rx:84,ry:112,fill:"#000",opacity:.18,filter:"url(#blur8)"},G);
+  const body = g({},G);
+  el("path",{d:"M1180 170 C1180 108,1218 92,1256 92 C1294 92,1332 108,1332 170 L1332 290 C1332 330,1300 346,1256 346 C1212 346,1180 330,1180 290 Z",fill:"url(#geyser)",stroke:"#b8b08a","stroke-width":1.2},body);
+  el("path",{d:"M1180 170 C1180 108,1218 92,1256 92 C1294 92,1332 108,1332 170 L1332 290 C1332 330,1300 346,1256 346 C1212 346,1180 330,1180 290 Z",fill:"url(#geyserHi)"},body);
+  el("path",{d:"M1186 262 C1220 272,1292 272,1326 262",stroke:"#cfc79f","stroke-width":1.2,fill:"none"},body);
+  txt(1256,214,"WATER HEATER",{fill:"#7b6a1e","font-size":11,"font-weight":800,"text-anchor":"middle","letter-spacing":".04em"},body);
+  txt(1256,194,"INSTANT",{fill:"#2c6b3a","font-size":12,"font-weight":800,"text-anchor":"middle","font-style":"italic"},body);
+  txt(1256,228,"3 kW",{fill:"#8b8463","font-size":7.5,"font-weight":700,"text-anchor":"middle"},body);
+  R.ledHeat = el("circle",{cx:1240,cy:244,r:4,fill:"url(#ledOff)"},body);
+  R.ledCut = el("circle",{cx:1272,cy:244,r:4,fill:"url(#ledOff)"},body);
+  R.ledHeatGlow = el("circle",{cx:1240,cy:244,r:9,fill:"#3ddc84",opacity:0,filter:"url(#blur8)"},body);
+  R.ledCutGlow = el("circle",{cx:1272,cy:244,r:9,fill:"#ff3b30",opacity:0,filter:"url(#blur8)"},body);
+  txt(1240,256,"HEATING",{fill:"#555","font-size":5,"font-weight":700,"text-anchor":"middle"},body);
+  txt(1272,256,"CUTOFF",{fill:"#555","font-size":5,"font-weight":700,"text-anchor":"middle"},body);
+  el("rect",{x:1226,y:318,width:60,height:16,rx:2,fill:"#fff",stroke:"#c33","stroke-width":.6,opacity:.85},body);
+  txt(1256,328,"WARRANTY VOID IF OPENED",{fill:"#c33","font-size":4.6,"font-weight":700,"text-anchor":"middle"},body);
+  // inlet/outlet nipples
+  el("rect",{x:1232,y:344,width:12,height:18,fill:"url(#gunmetal)"},G);
+  el("rect",{x:1268,y:344,width:12,height:18,fill:"url(#gunmetal)"},G);
+  el("rect",{x:1229,y:352,width:18,height:5,fill:"#2a6fc9"},G);
+  el("rect",{x:1265,y:352,width:18,height:5,fill:"#2a6fc9"},G);
+  tip(body,"Instant water heater (geyser), 3 kW","Heats the hot-water stream. A thermostat holds the outlet near 60 °C: HEATING (green) means the element is on, CUTOFF (red) means the thermostat has opened. Never run it dry.");
+}
+
+/* =====================================================================
+   7. Heat exchanger, valves, thermocouples, hoses
+   ===================================================================== */
+const TUBE = { x0:350, x1:1330, y:574, r:22 };
+const CUT = { x0:520, x1:1150 };
+function hose(d, w, color, parent, extra){
+  const G = g({},parent);
+  el("path",Object.assign({d,stroke:"#000","stroke-width":w+2,fill:"none","stroke-linecap":"round",opacity:.25},extra||{}),G);
+  el("path",Object.assign({d,stroke:color,"stroke-width":w,fill:"none","stroke-linecap":"round"},extra||{}),G);
+  el("path",Object.assign({d,stroke:"#fff","stroke-width":w*0.25,fill:"none","stroke-linecap":"round",opacity:.35,transform:"translate(-1,-1)"},extra||{}),G);
+  return G;
+}
+function flowPath(id, d, color){
+  const p = el("path",{d,stroke:color,"stroke-width":3.2,fill:"none","stroke-linecap":"round","stroke-dasharray":"2 12",class:"fp",opacity:0});
+  R["fp_"+id] = p; return p;
+}
+function exchanger(){
+  const y = TUBE.y, r = TUBE.r;
+  // brackets (stainless plates) at each end
+  [[372,"L"],[1306,"R"]].forEach(([x])=>{
+    el("path",{d:`M${x-16} ${y+6} L${x+16} ${y+6} L${x+22} 650 L${x-22} 650 Z`,fill:"url(#steelH)",stroke:"#7f878f","stroke-width":.8,filter:"url(#softShadow)"});
+    el("circle",{cx:x,cy:630,r:3,fill:"#6b737a"});
+  });
+  // ---- hot water lines (behind tube): geyser outlet -> right elbow (insulated)
+  const hotIn = "M1274 362 L1274 384 C1274 396,1284 400,1296 400 L1404 400 C1418 400,1424 410,1424 422 L1424 548";
+  R.hotLine = g({});
+  el("path",{d:hotIn,stroke:"#9f9886","stroke-width":15,fill:"none","stroke-linejoin":"round"},R.hotLine);
+  el("path",{d:hotIn,stroke:"url(#laggingThin)","stroke-width":13,fill:"none","stroke-linejoin":"round"},R.hotLine);
+  tip(R.hotLine,"Hot water line (lagged)","Insulated line carrying hot water from the geyser to the inner tube inlet at the right-hand end.");
+  // geyser inlet hose from hot rotameter (behind panel) -> show short braided hose
+  hose("M1238 362 C1238 420,1250 450,1252 462", 8, "#d9d3bd");
+  flowPath("hotIn", hotIn + " L1424 574 L1392 574", "#ff6b4a");
+  // ---- left elbow: inner tube exits, turns down to drain (yellow hose)
+  const hotOut = "M300 574 C276 574,270 590,270 610 L270 640";
+  const elb = g({});
+  el("path",{d:`M${TUBE.x0-20} ${y} L300 ${y} C276 ${y},270 590,270 610`,stroke:"#a29b88","stroke-width":30,fill:"none"},elb);
+  el("path",{d:`M${TUBE.x0-20} ${y} L300 ${y} C276 ${y},270 590,270 610`,stroke:"url(#lagging)","stroke-width":28,fill:"none"},elb);
+  hose("M270 600 C268 680,236 720,214 780 C204 810,180 830,170 846", 11, "url(#hoseY)");
+  flowPath("hotOut", "M340 574 L300 574 C276 574,270 590,270 612 C268 680,236 720,214 780 C204 810,180 830,170 846", "#ff8a65");
+  tip(elb,"Hot water outlet elbow (T2)","Hot water leaves the inner tube here and drains to the floor gully.");
+  // right elbow insulated
+  const elr = g({});
+  el("path",{d:`M${TUBE.x1+20} ${y} L1404 ${y} C1418 ${y},1424 566,1424 548`,stroke:"#a29b88","stroke-width":30,fill:"none"},elr);
+  el("path",{d:`M${TUBE.x1+20} ${y} L1404 ${y} C1418 ${y},1424 566,1424 548`,stroke:"url(#lagging)","stroke-width":28,fill:"none"},elr);
+  tip(elr,"Hot water inlet elbow (T1)","Hot water from the geyser enters the inner copper tube here, so it always flows right to left.");
+
+  // ---- cold branches (drawn before the tube so the tube overlaps their tops)
+  const BR = { V1:{x:398,inlet:true,end:"L",tc:6}, V2:{x:440,inlet:false,end:"L",tc:4}, V3:{x:1282,inlet:true,end:"R",tc:3}, V4:{x:1240,inlet:false,end:"R",tc:5} };
+  R.BR = BR;
+  for (const k in BR){
+    const b = BR[k];
+    const G = g({});
+    el("rect",{x:b.x-6,y:y+8,width:12,height:58,fill:"url(#gunmetal)"},G);
+    el("rect",{x:b.x-8,y:y+22,width:16,height:7,rx:1,fill:"url(#gunmetal)"},G);   // union
+    // ball valve body
+    el("rect",{x:b.x-9,y:y+38,width:18,height:20,rx:3,fill:"url(#steelH)",stroke:"#6d757c","stroke-width":.7},G);
+    el("circle",{cx:b.x,cy:y+48,r:3.4,fill:"#8f979e"},G);
+    const h = g({},G);
+    el("rect",{x:b.x-2.5,y:y+46,width:24,height:5.5,rx:2,fill:"#d81e1e",stroke:"#8d0f0f","stroke-width":.6},h);
+    el("rect",{x:b.x+14,y:y+44.5,width:9,height:8.5,rx:2,fill:"#e8322e"},h);
+    R["vh_"+k] = h; R["vxy_"+k] = [b.x, y+48.7];
+    // hose down through table
+    hose(`M${b.x} ${y+62} L${b.x} 680`, 9, "url(#hoseY)");
+    G.addEventListener("click",()=>{ S.V[k] = !S.V[k]; click(); });
+    tip(G, `${k}: ${b.inlet?"cold inlet":"cold outlet"} ball valve (${b.end==="L"?"left":"right"} end)`, `Handle in line with the pipe = OPEN; across the pipe = CLOSED. Thermocouple T${b.tc} sits on this branch.`);
+    // thermocouple on the branch
+    const tc = g({},G);
+    el("rect",{x:b.x+5,y:y+12,width:16,height:4,fill:"#9aa1a7"},tc);
+    el("rect",{x:b.x+19,y:y+10,width:7,height:8,rx:1,fill:"#30353a"},tc);
+    el("path",{d:`M${b.x+26} ${y+14} C${b.x+40} ${y+14},${b.x+34} ${y+40},${b.x+30} 650`,stroke:"#1d1f22","stroke-width":1.6,fill:"none"},tc);
+    R["tcTag_"+k] = txt(b.x+34,y+9,"T"+b.tc,{fill:"#0B2545","font-size":9,"font-weight":800});
+    // label plate on table
+    R.tagQueue = (R.tagQueue||[]).concat([[b.x + (b.inlet ? (b.end==="L"?-30:30) : (b.end==="L"?30:-30)), b.inlet?"INLET":"OUTLET"]]);
+    // flow viz along branch
+    flowPath("br_"+k, b.inlet ? `M${b.x} 690 L${b.x} ${y+10}` : `M${b.x} ${y+10} L${b.x} 690`, "#3d8bff");
+  }
+  // under-table hoses: inlets come from cold rotameter (behind panel), outlets go to drain
+  hose("M398 680 C398 740,520 760,640 760 L1180 760 C1240 760,1282 740,1282 680", 8, "url(#hoseY)");
+  hose("M440 680 C440 760,330 790,240 820 C210 830,190 840,176 846", 8, "url(#hoseY)", null, {opacity:1});
+  hose("M1240 680 C1240 790,700 820,300 834 C230 838,200 842,180 848", 8, "url(#hoseY)");
+  hose("M640 760 C640 720,610 690,600 676", 9, "#1e6b3a");
+  hose("M1180 690 C1060 700,820 700,700 690", 11, "#1e6b3a");
+  flowPath("coldSupL", "M640 676 C640 720,610 760,560 760 C500 760,398 740,398 690", "#3d8bff");
+  flowPath("coldSupR", "M640 676 C660 760,700 760,1180 760 C1240 760,1282 740,1282 690", "#3d8bff");
+  flowPath("drainL", "M440 690 C440 760,330 790,240 820 C210 830,190 840,176 846", "#5aa2ff");
+  flowPath("drainR", "M1240 690 C1240 790,700 820,300 834 C230 838,200 842,180 848", "#5aa2ff");
+
+  (R.tagQueue||[]).forEach(([x,t])=>{ const gq = g({filter:"url(#softShadow)"}); el("rect",{x:x-19,y:652,width:38,height:11,rx:1,fill:"url(#brassPlate)",stroke:"#5e5a46","stroke-width":.5},gq); txt(x,660.5,t,{fill:"#f4f1e2","font-size":6.6,"font-weight":800,"text-anchor":"middle"},gq); });
+  // ---- the main tube (insulated) with cutaway window
+  const tube = g({});
+  el("rect",{x:TUBE.x0-6,y:y-r-2,width:TUBE.x1-TUBE.x0+12,height:2*r+4,rx:r,fill:"#000",opacity:.22,filter:"url(#blur8)",transform:"translate(0,8)"},tube);
+  // stainless outer tube (visible inside cutaway)
+  R.cutGroup = g({},tube);
+  el("rect",{x:CUT.x0,y:y-21,width:CUT.x1-CUT.x0,height:42,fill:"url(#steelV)"},R.cutGroup);
+  // annulus fluid (cut open)
+  R.annulus = el("rect",{x:CUT.x0,y:y-18,width:CUT.x1-CUT.x0,height:36,fill:"url(#cutawayCold)",opacity:.9},R.cutGroup);
+  // inner copper tube
+  el("rect",{x:CUT.x0,y:y-9.6,width:CUT.x1-CUT.x0,height:19.2,fill:"url(#copperV)"},R.cutGroup);
+  R.inner = el("rect",{x:CUT.x0,y:y-7.6,width:CUT.x1-CUT.x0,height:15.2,fill:"url(#cutawayHot)",opacity:.95},R.cutGroup);
+  el("rect",{x:CUT.x0,y:y-21,width:CUT.x1-CUT.x0,height:42,fill:"url(#tubeShade)"},R.cutGroup);
+  // particles
+  R.partHot = g({},R.cutGroup); R.partCold = g({},R.cutGroup);
+  R.ph = []; R.pc = [];
+  for (let i=0;i<26;i++) R.ph.push(el("path",{d:"M0 0 l-6 -2.2 l0 4.4 z",fill:"#fff",opacity:.85},R.partHot));
+  for (let i=0;i<36;i++) R.pc.push(el("path",{d:"M0 0 l-7 -2.6 l0 5.2 z",fill:"#ffffff",stroke:"#0b3d91","stroke-width":.6,opacity:.85},R.partCold));
+  // section edge rings
+  [CUT.x0, CUT.x1].forEach(x=>{ el("ellipse",{cx:x,cy:y,rx:4,ry:r,fill:"#d9d1bd",stroke:"#a79f8a"},R.cutGroup); });
+  // lagging (left, right) and full cover when cutaway off
+  R.lagFull = el("rect",{x:TUBE.x0+20,y:y-r,width:TUBE.x1-TUBE.x0-40,height:2*r,rx:6,fill:"url(#lagging)"},tube);
+  R.lagFullShade = el("rect",{x:TUBE.x0+20,y:y-r,width:TUBE.x1-TUBE.x0-40,height:2*r,rx:6,fill:"url(#rope)"},tube);
+  const lagL = g({},tube), lagR = g({},tube);
+  el("rect",{x:TUBE.x0+20,y:y-r,width:CUT.x0-TUBE.x0-20,height:2*r,fill:"url(#lagging)"},lagL);
+  el("rect",{x:TUBE.x0+20,y:y-r,width:CUT.x0-TUBE.x0-20,height:2*r,fill:"url(#rope)"},lagL);
+  el("rect",{x:CUT.x1,y:y-r,width:TUBE.x1-20-CUT.x1,height:2*r,fill:"url(#lagging)"},lagR);
+  el("rect",{x:CUT.x1,y:y-r,width:TUBE.x1-20-CUT.x1,height:2*r,fill:"url(#rope)"},lagR);
+  R.lagParts = [lagL, lagR];
+  // binding twine
+  [[476],[1186]].forEach(([x])=>{ R.twine = el("rect",{x,y:y-r-1,width:7,height:2*r+2,fill:"#f2ede2",stroke:"#bdb4a0","stroke-width":.6}, tube); });
+  // flanges (bolted)
+  [TUBE.x0, TUBE.x1].forEach(x=>{
+    const f = g({filter:"url(#softShadow)"},tube);
+    el("rect",{x:x-7,y:y-32,width:14,height:64,rx:2,fill:"url(#steelH)",stroke:"#6d757c"},f);
+    for (let k=-2;k<=2;k+=4) { el("rect",{x:x-11,y:y+k*12-3,width:22,height:6,rx:1,fill:"#5d656c"},f); }
+    el("rect",{x:x-11,y:y-3,width:22,height:6,rx:1,fill:"#5d656c"},f);
+  });
+  tip(tube,"Tube-in-tube heat exchanger (lagged)","Copper inner tube dᵢ = 12.7 mm carries hot water. The stainless annulus up to 25 mm carries cold water. Active length 1000 mm. Lagged with asbestos-free rope. Toggle 'Cutaway view' to look inside.");
+  // flow arrows inside text labels for cutaway
+  R.cutLabels = g({opacity:0});
+  el("rect",{x:(CUT.x0+CUT.x1)/2-175,y:y+30,width:350,height:18,rx:9,fill:"#0B2545",opacity:.85},R.cutGroup);
+  R.cutCaption = txt((CUT.x0+CUT.x1)/2, y+42.5, "", {fill:"#fff","font-size":10.5,"font-weight":700,"text-anchor":"middle"}, R.cutGroup);
+
+  // thermocouples on elbows: T1 (right, hot in) and T2 (left, hot out)
+  const tcE = (x, yy, n, dir) => {
+    const G = g({});
+    el("rect",{x:x-2,y:yy,width:4,height:26*dir,fill:"#9aa1a7",transform:dir<0?`translate(0,0)`:""},G);
+    el("rect",{x:x-4,y:yy+26*dir-(dir<0?8:0),width:8,height:8,rx:1,fill:"#30353a"},G);
+    el("path",{d:`M${x} ${yy+30*dir} C${x+10} ${yy+60*dir},${x-30} ${yy+70*dir},${x-20} ${yy+100*dir}`,stroke:"#1d1f22","stroke-width":1.6,fill:"none"},G);
+    txt(x+10,yy+18*dir,"T"+n,{fill:"#0B2545","font-size":9,"font-weight":800},G);
+    tip(G,`Thermocouple T${n}`, n===1 ? "Hot water inlet temperature, Thi." : "Hot water outlet temperature, Tho.");
+  };
+  tcE(1440, 560, 1, 1); tcE(260, 600, 2, 1);
+}
+
+/* =====================================================================
+   8. Labels overlay (identification mode)
+   ===================================================================== */
+function labelsOverlay(){
+  R.lbl = g({opacity:0, "pointer-events":"none"});
+  const L = [[300,250,"Rotameters"],[640,318,"Temperature indicator"],[880,318,"Channel selector"],[1256,82,"Instant geyser"],[840,616,"Tube-in-tube exchanger"],[419,712,"V1 / V2"],[1261,712,"V4 / V3"],[1460,548,"Water tap"],[1061,140,"MCB"],[1097,372,"Spec plate"]];
+  L.forEach(([x,y,s])=>{ const w = s.length*6.4+16; el("rect",{x:x-w/2,y:y-13,width:w,height:18,rx:9,fill:"#0B2545",opacity:.88},R.lbl); txt(x,y,s,{fill:"#fff","font-size":10.5,"font-weight":700,"text-anchor":"middle"},R.lbl); });
+}
+
+/* =====================================================================
+   9. Rendering loop
+   ===================================================================== */
+function tColor(T){
+  const f = Math.min(1, Math.max(0, (T-22)/40));
+  const stops = [[31,111,209],[60,160,220],[240,190,80],[235,95,50],[200,30,30]];
+  const s = f*(stops.length-1), i = Math.min(stops.length-2, Math.floor(s)), u = s-i;
+  const c = stops[i].map((v,k)=>Math.round(v + (stops[i+1][k]-v)*u));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+function setDigits(str){   // str like " 56.3" -> 4 digits + dp
+  const chars = str.replace(".","").padStart(4," ").slice(-4).split("");
+  chars.forEach((c,i)=>{ const on = DIG[c] || ""; for (const s in R.digits[i]){ R.digits[i][s].setAttribute("fill", on.includes(s) ? "#ff2d1a" : "#3a0b0b"); R.digits[i][s].setAttribute("filter", on.includes(s) ? "url(#segGlow)" : ""); } });
+  const hasDp = str.includes(".");
+  R.dp.setAttribute("fill", hasDp ? "#ff2d1a" : "#3a0b0b");
+}
+let dispTimer = 0;
+function render(dtReal){
+  const QH = qh(), QC = qc(), mode = valveMode();
+  // switches
+  R.swConsole.setAttribute("transform",`rotate(${S.console?45:-45} ${R.swConsolexy[0]} ${R.swConsolexy[1]})`);
+  R.swHeater.setAttribute("transform",`rotate(${S.heater?45:-45} ${R.swHeaterxy[0]} ${R.swHeaterxy[1]})`);
+  R.mcbLever.setAttribute("y", S.mcb ? 188 : 198);
+  R.mcbFlag.setAttribute("fill", S.mcb ? "#d6332b" : "#2fa24a");
+  R.tapHandle.setAttribute("transform",`rotate(${S.tap?90:0} 1460 588)`);
+  const lampSet = (k,on)=>{ R[k].setAttribute("fill", on?"url(#lampOn)":"url(#lampOff)"); R[k+"Glow"].setAttribute("opacity", on?.75:0); };
+  lampSet("lMains", powered());
+  lampSet("lHeater", powered() && S.heater);
+  // geyser LEDs
+  const gp = powered() && S.heater;
+  R.ledHeat.setAttribute("fill", gp && S.element ? "url(#ledG)" : "url(#ledOff)");
+  R.ledHeatGlow.setAttribute("opacity", gp && S.element ? .9 : 0);
+  const cutOn = gp && (!S.element || S.tripped);
+  R.ledCut.setAttribute("fill", cutOn ? "url(#ledR)" : "url(#ledOff)");
+  R.ledCutGlow.setAttribute("opacity", cutOn ? .9 : 0);
+  // rotameters
+  [["rh",QH,S.qhSet],["rc",QC,S.qcSet]].forEach(([k,q,set])=>{
+    const m = R[k];
+    const yy = m.bot - 8 - (m.h-16)*Math.min(q,QMAX)/QMAX;
+    const jitter = q>0.01 ? Math.sin(performance.now()/90 + (k==="rh"?0:2))*0.6 : 0;
+    R[k+"Float"].setAttribute("transform",`translate(0,${yy+jitter})`);
+    R[k+"Water"].setAttribute("opacity", S.tap && (k==="rh" || valveMode()!=="blocked") ? .55 : 0);
+    const ang = -150 + 300*set/QMAX;
+    R[k+"Knob"].setAttribute("transform",`rotate(${ang} ${m.x} ${m.bot+34})`);
+  });
+  // valves
+  for (const k of ["V1","V2","V3","V4"]){ const [x,y] = R["vxy_"+k]; R["vh_"+k].setAttribute("transform", S.V[k] ? `rotate(90 ${x} ${y}) translate(0,0)` : ""); }
+  // selector pointer + numbers
+  const ang = -135 + (S.ch-1)*270/7;
+  R.selPtr.setAttribute("transform",`rotate(${ang} ${R.selCenter[0]} ${R.selCenter[1]})`);
+  R.chNums.forEach((n,i)=> n.setAttribute("fill", i+1===S.ch ? "#d81e1e" : "#123"));
+  // display (update at ~3 Hz like a real meter)
+  dispTimer -= dtReal;
+  if (dispTimer <= 0){
+    dispTimer = 0.33;
+    if (!powered()){ S.disp = "    "; S.dispVal = null; }
+    else { const v = readT(S.ch); if (v === null){ S.disp = "----"; S.dispVal = null; } else { S.disp = (v<100? v.toFixed(1) : v.toFixed(0)).padStart(5," "); S.dispVal = v; } }
+    if (!powered()) R.digits.forEach(d=>{ for (const s in d){ d[s].setAttribute("fill","#2a0808"); d[s].removeAttribute("filter"); } }), R.dp.setAttribute("fill","#2a0808");
+    else setDigits(S.disp);
+  }
+  // cutaway colours
+  const hotL = S.Tho, hotR = S.T1;
+  document.getElementById("hgL").setAttribute("stop-color", tColor(hotL));
+  document.getElementById("hgR").setAttribute("stop-color", tColor(hotR));
+  document.getElementById("cgL").setAttribute("stop-color", tColor(S.TaL));
+  document.getElementById("cgR").setAttribute("stop-color", tColor(S.TaR));
+  R.cutGroup.style.display = S.cut ? "" : "none";
+  R.cutCaption.textContent = "CUTAWAY · hot ← inner copper tube" + (mode==="parallel" ? " · cold ← annulus (parallel)" : mode==="counter" ? " · cold → annulus (counter)" : " · annulus: no through-flow");
+  R.lagFull.style.display = S.cut ? "none" : ""; R.lagFullShade.style.display = S.cut ? "none" : "";
+  // particles
+  const now = performance.now()/1000;
+  const span = CUT.x1-CUT.x0;
+  const hotV = QH>0.01 ? 40 + 55*QH : 0;
+  const coldDir = mode==="parallel" ? -1 : mode==="counter" ? 1 : 0;
+  const coldV = (QC>0.01 && coldDir) ? 18 + 30*QC : 0;
+  R.ph.forEach((p,i)=>{ if (!hotV){ p.setAttribute("opacity",0); return; } const x = CUT.x1 - ((i*span/R.ph.length + now*hotV) % span); p.setAttribute("transform",`translate(${x},${TUBE.y}) scale(-1,1)`); p.setAttribute("opacity",.8); });
+  R.pc.forEach((p,i)=>{ if (!coldV){ p.setAttribute("opacity",0); return; } const lane = i%2 ? -13.8 : 13.8; let x = (i*span/R.pc.length + now*coldV) % span; x = coldDir>0 ? CUT.x0 + x : CUT.x1 - x; p.setAttribute("transform",`translate(${x},${TUBE.y+lane}) scale(${coldDir>0?1:-1},1)`); p.setAttribute("opacity",.75); });
+  // flow-path overlay
+  const fpOn = (id, on, speed) => { const p = R["fp_"+id]; if (!p) return; p.setAttribute("opacity", S.flowViz && on ? .95 : 0); if (on) p.setAttribute("stroke-dashoffset", String(-(now*speed)%140)); };
+  fpOn("hotIn", QH>0.01, 40+50*QH); fpOn("hotOut", QH>0.01, 40+50*QH);
+  for (const k of ["V1","V2","V3","V4"]) fpOn("br_"+k, QC>0.01 && S.V[k], 30+40*QC);
+  fpOn("coldSupL", QC>0.01 && S.V.V1, 30+40*QC); fpOn("coldSupR", QC>0.01 && S.V.V3, 30+40*QC);
+  fpOn("drainL", QC>0.01 && S.V.V2, 30+40*QC); fpOn("drainR", QC>0.01 && S.V.V4, 30+40*QC);
+  R.lbl.setAttribute("opacity", S.labels ? 1 : 0);
+  // highlight active thermocouple tag
+  for (const k of ["V1","V2","V3","V4"]){ const n = R.BR[k].tc; R["tcTag_"+k].setAttribute("fill", n===S.ch ? "#d81e1e" : "#0B2545"); }
+}
+
+/* =====================================================================
+   10. HTML side panels: procedure, notebook, logger, status
+   ===================================================================== */
+const STEPS = [
+  ["Switch ON the wall MCB and the CONSOLE ON switch.", ()=>powered()],
+  ["Open the water supply tap.", ()=>S.tap],
+  ["Set the four ball valves for parallel or counter flow (see the valve chart).", ()=>["parallel","counter"].includes(valveMode())],
+  ["Adjust the hot and cold rotameters to the required flow (0.5–1 LPM).", ()=>qh()>=0.3 && qc()>=0.3],
+  ["Switch ON the HEATER (only once water is flowing).", ()=>S.heater && powered() && !S.tripped],
+  ["Wait for steady state: the readings stop changing.", ()=>steady()],
+  ["Read T1–T6 on the channel selector and note the flow rates.", ()=>nbFilled()],
+  ["Add the reading to the observation table. Repeat for other flow rates and the other arrangement.", ()=>S.everRecorded],
+  ["Finish: heater OFF, let water run about 2 min to cool, close the tap, then console and MCB OFF.", ()=>S.everRecorded && !S.heater && !S.tap && !S.mcb && S.coolDown > 90]
+];
+const procEl = document.getElementById("proc");
+STEPS.forEach(s=>{ const li = document.createElement("li"); li.textContent = s[0]; procEl.appendChild(li); });
+function updateProc(){
+  let firstOpen = -1;
+  STEPS.forEach((s,i)=>{ const ok = s[1](); const li = procEl.children[i]; li.classList.toggle("done", ok); li.classList.remove("now"); if (!ok && firstOpen<0) firstOpen = i; });
+  if (firstOpen>=0) procEl.children[firstOpen].classList.add("now");
+  document.getElementById("procBadge").textContent = firstOpen<0 ? "Completed" : `Step ${firstOpen+1} of ${STEPS.length}`;
+}
+
+// notebook
+let nbArr = "counter";
+const NBF = [
+  ["Thi","T<sub>hi</sub> hot in","°C","T"],["Tho","T<sub>ho</sub> hot out","°C","T"],
+  ["Tci","T<sub>ci</sub> cold in","°C","T"],["Tco","T<sub>co</sub> cold out","°C","T"],
+  ["Vh","V̇<sub>h</sub> hot flow","LPM","F"],["Vc","V̇<sub>c</sub> cold flow","LPM","F"]];
+const nbEl = document.getElementById("nb");
+NBF.forEach(([k,lab,u,t])=>{
+  const row = document.createElement("div"); row.className = "nb-row";
+  row.innerHTML = `<label>${lab} <small>${u}</small></label><input id="nb_${k}" inputmode="decimal" placeholder="–"><button class="btn" data-k="${k}">${t==="T"?"◀ take":"◀ read float"}</button>`;
+  nbEl.appendChild(row);
+});
+function nbHint(){
+  const map = nbArr==="parallel" ? {Thi:1,Tho:2,Tci:3,Tco:4} : {Thi:1,Tho:2,Tci:6,Tco:5};
+  NBF.forEach(([k,lab])=>{ const l = nbEl.querySelector(`#nb_${k}`).previousElementSibling; if (map[k]) l.innerHTML = `${lab} <small>(T${map[k]})</small>`; });
+  return map;
+}
+nbEl.addEventListener("click", e=>{
+  const b = e.target.closest("button"); if (!b) return;
+  const k = b.dataset.k, inp = document.getElementById("nb_"+k);
+  if (k==="Vh"||k==="Vc"){ const q = k==="Vh" ? qh() : qc(); inp.value = (Math.round(q*20)/20).toFixed(2); }
+  else { if (S.dispVal===null){ toast(powered() ? "Channel T8 is not connected. Select T1–T7." : "The indicator is off. Switch on the console first.", false); return; }
+    const exp = nbHint()[k];
+    if (exp && exp !== S.ch) toast(`Note: the indicator is showing T${S.ch}; ${k} is normally read on T${exp} for ${nbArr} flow.`, true, 3500);
+    inp.value = S.dispVal.toFixed(1); }
+  inp.classList.add("filled"); click();
+});
+nbEl.addEventListener("input", e=>{ if (e.target.tagName==="INPUT") e.target.classList.toggle("filled", e.target.value!==""); });
+document.getElementById("arrSel").addEventListener("click", e=>{ const b = e.target.closest("button"); if (!b) return; nbArr = b.dataset.a; [...e.currentTarget.children].forEach(x=>x.classList.toggle("active", x===b)); nbHint(); checkNb(); });
+function nbVals(){ const o = {}; NBF.forEach(([k])=>{ const v = parseFloat(document.getElementById("nb_"+k).value); o[k] = isFinite(v) ? v : null; }); return o; }
+function nbFilled(){ const v = nbVals(); return NBF.every(([k])=>v[k]!==null); }
+function checkNb(){
+  const w = document.getElementById("nbWarn"); const vm = valveMode(); let msg = "";
+  if ((vm==="parallel"||vm==="counter") && vm!==nbArr) msg = `The valves are set for ${vm} flow, but the notebook entry is marked ${nbArr}.`;
+  w.textContent = msg; w.style.display = msg ? "block" : "none";
+}
+let scanning = false;
+document.getElementById("btnScan").addEventListener("click", async ()=>{
+  if (scanning) return;
+  if (!powered()){ toast("Switch on the MCB and the console first.", false); return; }
+  scanning = true; const map = nbHint();
+  for (const [k,ch] of Object.entries(map)){
+    S.ch = ch; dispTimer = 0; await sleep(650);
+    const v = readT(ch); const inp = document.getElementById("nb_"+k); inp.value = v.toFixed(1); inp.classList.add("filled"); click();
+  }
+  ["Vh","Vc"].forEach(k=>{ const q = k==="Vh"?qh():qc(); const inp = document.getElementById("nb_"+k); inp.value = (Math.round(q*20)/20).toFixed(2); inp.classList.add("filled"); });
+  scanning = false;
+});
+document.getElementById("btnClearNb").addEventListener("click", ()=>{ NBF.forEach(([k])=>{ const i = document.getElementById("nb_"+k); i.value=""; i.classList.remove("filled"); }); });
+let trials = [];
+function updateTrialBadge(){ document.getElementById("trialBadge").textContent = `${trials.length} trial${trials.length===1?"":"s"} recorded`; }
+function pushTrials(){ updateTrialBadge(); ST.value({trials, t:Date.now()}); }
+document.getElementById("btnRecord").addEventListener("click", ()=>{
+  const v = nbVals();
+  if (!nbFilled()){ toast("Fill in all six notebook entries first.", false); return; }
+  if (v.Thi <= v.Tci){ toast("Thi must be higher than Tci. Check your readings.", false); return; }
+  const tr = Object.assign({id: Date.now()+"-"+Math.floor(Math.random()*1e4), arrangement: nbArr, sim_time_s: Math.round(S.t), steady: steady(), valve_mode: valveMode()}, v);
+  trials.push(tr); S.everRecorded = true; pushTrials();
+  toast(`Trial ${trials.length} (${nbArr} flow) added to the observation table below.${tr.steady?"":" Warning: the rig was not yet at steady state."}`, true, 3500);
+});
+
+// logger
+const HIST = []; let histAcc = 0;
+const LOGC = [["T1","#ff6b4a",1],["T2","#ffb020",2],["T3","#4fc3f7",3],["T4","#7c9cff",4],["T5","#b388ff",5],["T6","#3ddc84",6]];
+document.getElementById("legend").innerHTML = LOGC.map(([n,c])=>`<span><i style="background:${c}"></i>${n}</span>`).join("");
+function logSample(dt){
+  histAcc += dt; if (histAcc < 1) return; histAcc = 0;
+  HIST.push({t:S.t, v:LOGC.map(c=>trueT(c[2]) + OFFS[c[2]])}); if (HIST.length > 1200) HIST.shift();
+}
+function steady(){
+  if (!(qh()>0.01) || !S.heater) return false;
+  const win = HIST.filter(h=>h.t > S.t-90); if (win.length < 60) return false;
+  const vm = valveMode(); const idx = vm==="parallel" ? [0,1,2,3] : vm==="counter" ? [0,1,4,5] : [0,1];
+  return idx.every(i=>{ const a = win.map(h=>h.v[i]); return Math.max(...a)-Math.min(...a) < 0.35; }) && S.T1 > 40;
+}
+const cv = document.getElementById("logger"), cx = cv.getContext("2d");
+function drawLogger(){
+  const W = cv.width, H = cv.height; cx.clearRect(0,0,W,H);
+  const pad = {l:46,r:12,t:14,b:30};
+  const tEnd = Math.max(S.t, 300), tStart = tEnd - 300;
+  const lo = 20, hi = 70;
+  cx.strokeStyle = "rgba(255,255,255,.07)"; cx.lineWidth = 1; cx.fillStyle = "#8fa1b3"; cx.font = "20px ui-monospace,monospace";
+  for (let T=lo; T<=hi; T+=10){ const y = pad.t + (H-pad.t-pad.b)*(1-(T-lo)/(hi-lo)); cx.beginPath(); cx.moveTo(pad.l,y); cx.lineTo(W-pad.r,y); cx.stroke(); cx.fillText(String(T), 6, y+7); }
+  for (let k=0;k<=5;k++){ const t = tStart + k*60; const x = pad.l + (W-pad.l-pad.r)*(t-tStart)/300; cx.beginPath(); cx.moveTo(x,pad.t); cx.lineTo(x,H-pad.b); cx.stroke(); cx.fillText(fmtT(t), x-22, H-6); }
+  LOGC.forEach(([n,c],i)=>{
+    cx.strokeStyle = c; cx.lineWidth = 3; cx.beginPath(); let st = false;
+    HIST.forEach(h=>{ if (h.t < tStart) return; const x = pad.l + (W-pad.l-pad.r)*(h.t-tStart)/300; const y = pad.t + (H-pad.t-pad.b)*(1-(h.v[i]-lo)/(hi-lo)); if (!st){ cx.moveTo(x,y); st = true; } else cx.lineTo(x,y); });
+    cx.stroke();
+  });
+  cx.fillStyle = "#cfd8e1"; cx.fillText("°C", 6, 22);
+}
+const fmtT = t => { t = Math.max(0, Math.round(t)); return `${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`; };
+
+// stopwatch (real-time, like the one on the bench)
+let swRun = false, swT = 0;
+document.getElementById("swStart").addEventListener("click", e=>{ swRun = !swRun; e.target.textContent = swRun ? "Stop" : "Start"; });
+document.getElementById("swReset").addEventListener("click", ()=>{ swT = 0; });
+
+// status strip
+function setDot(id, cls){ const d = document.getElementById(id); d.className = "dot" + (cls ? " "+cls : ""); }
+function updateStrip(){
+  setDot("dMains", powered() ? "on" : (S.mcb ? "warn" : ""));
+  setDot("dWater", S.tap ? "on" : ""); document.getElementById("tWater").textContent = S.tap ? "Water on" : "Water off";
+  const ht = S.tripped ? "Heater TRIPPED" : (powered()&&S.heater) ? (S.element ? "Heating" : "Thermostat cut-off") : "Heater off";
+  setDot("dHeat", S.tripped ? "err" : (powered()&&S.heater) ? "on" : ""); document.getElementById("tHeat").textContent = ht;
+  const vm = valveMode();
+  const mt = {parallel:"Valves: PARALLEL flow", counter:"Valves: COUNTER flow", blocked:"Valves: cold path closed", short:"Valves: short-circuit (in and out at the same end)", mixed:"Valves: invalid combination"}[vm];
+  setDot("dMode", vm==="parallel"||vm==="counter" ? "on" : vm==="blocked" ? "" : "warn"); document.getElementById("tMode").textContent = mt;
+  const st = steady(); setDot("dSteady", st ? "on" : (S.heater&&qh()>0 ? "warn" : "")); document.getElementById("tSteady").textContent = st ? "Steady state" : (S.heater&&qh()>0 ? "Warming up / transient" : "Not steady");
+  document.getElementById("kvH").textContent = qh().toFixed(2)+" LPM";
+  document.getElementById("kvC").textContent = qc().toFixed(2)+" LPM";
+  document.getElementById("kvSel").textContent = "T"+S.ch + (S.dispVal!==null ? ` · ${S.dispVal.toFixed(1)}°C` : "");
+  document.getElementById("simClock").textContent = "lab time " + fmtT(S.t);
+  document.getElementById("sw").textContent = `${String(Math.floor(swT/60)).padStart(2,"0")}:${(swT%60).toFixed(1).padStart(4,"0")}`;
+  checkNb();
+}
+
+/* =====================================================================
+   11. Misc UI: tooltips, toasts, toggles, sound
+   ===================================================================== */
+const tipEl = document.getElementById("tip"), stage = document.getElementById("stage");
+svg.addEventListener("mousemove", e=>{
+  let n = e.target, found = null;
+  while (n && n !== svg){ if (TIPS.has(n)){ found = TIPS.get(n); break; } n = n.parentNode; }
+  if (!found){ tipEl.style.opacity = 0; return; }
+  tipEl.innerHTML = `<b>${found[0]}</b>${found[1]}`;
+  const r = stage.getBoundingClientRect(); let x = e.clientX - r.left + 14, y = e.clientY - r.top + 14;
+  if (x + 300 > r.width) x -= 320; if (y + 110 > r.height) y -= 120;
+  tipEl.style.left = x+"px"; tipEl.style.top = y+"px"; tipEl.style.opacity = 1;
+});
+svg.addEventListener("mouseleave", ()=>{ tipEl.style.opacity = 0; });
+let toastT = null;
+function toast(msg, info, ms){ const t = document.getElementById("toast"); t.textContent = msg; t.className = info ? "info" : ""; t.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(()=>t.style.opacity = 0, ms||4200); }
+let actx = null;
+function click(){ try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); const o = actx.createOscillator(), g2 = actx.createGain(); o.type="square"; o.frequency.value = 1900; g2.gain.setValueAtTime(.025, actx.currentTime); g2.gain.exponentialRampToValueAtTime(.0001, actx.currentTime+.035); o.connect(g2); g2.connect(actx.destination); o.start(); o.stop(actx.currentTime+.04);}catch(e){} }
+const sleep = ms => new Promise(r=>setTimeout(r, ms));
+document.getElementById("speedSeg").addEventListener("click", e=>{ const b = e.target.closest("button"); if (!b) return; S.speed = +b.dataset.s; [...e.currentTarget.children].forEach(x=>x.classList.toggle("active", x===b)); });
+const tg = (id, key) => document.getElementById(id).addEventListener("click", e=>{ S[key] = !S[key]; e.target.classList.toggle("active", S[key]); });
+tg("btnCut","cut"); tg("btnFlow","flowViz"); tg("btnLabels","labels");
+
+/* =====================================================================
+   12. Build + main loop
+   ===================================================================== */
+defs(); scene(); table(); panel();
+rotameter("rc", 330, "ROTAMETER|(COLD WATER)");
+rotameter("rh", 450, "ROTAMETER|(HOT WATER)");
+indicator(); selector();
+lamp(640, 452, "MAINS ON", "lMains"); lamp(880, 452, "HEATER ON", "lHeater");
+rotary(640, 512, "CONSOLE ON", "swConsole"); rotary(880, 512, "HEATER", "swHeater");
+specPlate(); geyser(); exchanger(); labelsOverlay();
+nbHint();
+
+let last = performance.now(), uiAcc = 0;
+function frame(now){
+  const dtReal = Math.min(0.1, (now-last)/1000); last = now;
+  let simDt = dtReal * S.speed;
+  while (simDt > 0){ const h = Math.min(0.25, simDt); physics(h); logSample(h); simDt -= h; }
+  if (swRun) swT += dtReal;
+  render(dtReal);
+  uiAcc += dtReal;
+  if (uiAcc > 0.25){ uiAcc = 0; updateProc(); updateStrip(); drawLogger(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+ST.ready();
+new ResizeObserver(()=>ST.height()).observe(document.body);
+setTimeout(()=>ST.height(), 300);
+</script>
+</body>
+</html>

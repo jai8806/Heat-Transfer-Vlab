@@ -17,7 +17,7 @@ No UI or Streamlit dependencies exist within this file.
 """
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 
 
@@ -734,6 +734,56 @@ def generate_ntu_effectiveness_curves(
 # SECTION 6: RVCE LAB RIG MODE (EXPERIMENTS 8 & 9)
 # ==============================================================================
 
+# ==============================================================================
+# WATER PROPERTIES & LAMINAR CORRELATION (Lab manual procedure)
+# ==============================================================================
+
+# Saturated liquid water, Cengel & Ghajar, Heat and Mass Transfer, Table A-9.
+# Columns: T [C], rho [kg/m3], cp [J/kg K], k [W/m K], mu [Pa s], Pr [-]
+_WATER_TABLE = np.array([
+    [10.0, 999.7, 4194.0, 0.580, 1.307e-3, 9.45],
+    [15.0, 999.1, 4185.0, 0.589, 1.138e-3, 8.09],
+    [20.0, 998.0, 4182.0, 0.598, 1.002e-3, 7.01],
+    [25.0, 997.0, 4180.0, 0.607, 0.891e-3, 6.14],
+    [30.0, 996.0, 4178.0, 0.615, 0.798e-3, 5.42],
+    [35.0, 994.0, 4178.0, 0.623, 0.720e-3, 4.83],
+    [40.0, 992.1, 4179.0, 0.631, 0.653e-3, 4.32],
+    [45.0, 990.1, 4180.0, 0.637, 0.596e-3, 3.91],
+    [50.0, 988.1, 4181.0, 0.644, 0.547e-3, 3.55],
+    [55.0, 985.2, 4183.0, 0.649, 0.504e-3, 3.25],
+    [60.0, 983.3, 4185.0, 0.654, 0.467e-3, 2.99],
+    [65.0, 980.4, 4187.0, 0.659, 0.433e-3, 2.75],
+    [70.0, 977.5, 4190.0, 0.663, 0.404e-3, 2.55],
+    [75.0, 974.7, 4193.0, 0.667, 0.378e-3, 2.38],
+    [80.0, 971.8, 4197.0, 0.670, 0.355e-3, 2.22],
+    [90.0, 965.3, 4206.0, 0.675, 0.315e-3, 1.96],
+])
+
+
+def water_properties(T: float) -> Dict[str, float]:
+    """
+    Thermo-physical properties of liquid water at temperature T [C], linearly
+    interpolated from Cengel & Ghajar Table A-9 (the "data handbook" step of
+    the lab manual). Returns rho, cp, k, mu, nu (kinematic) and Pr.
+    """
+    t = _WATER_TABLE[:, 0]
+    T = float(np.clip(T, t[0], t[-1]))
+    rho, cp, k, mu, pr = (float(np.interp(T, t, _WATER_TABLE[:, i])) for i in range(1, 6))
+    return {"T": T, "rho": rho, "cp": cp, "k": k, "mu": mu, "nu": mu / rho, "Pr": pr}
+
+
+def calc_nu_laminar_hausen(Re: float, Pr: float, d: float, L: float) -> float:
+    r"""
+    Laminar Nusselt number with developing-flow (Hausen) correction, as printed
+    in the RVCE lab manual (Exp 8/9):
+
+        Nu = 3.66 + 0.0668 (d/L) Re Pr / (1 + 0.04 [(d/L) Re Pr]^{2/3})
+    """
+    gz = (d / L) * Re * Pr
+    return 3.66 + (0.0668 * gz) / (1.0 + 0.04 * gz ** (2.0 / 3.0))
+
+
+
 def calc_lab_rig_analysis(
     Th_in: float,
     Th_out: float,
@@ -784,7 +834,7 @@ def calc_lab_rig_analysis(
            Flow area A_{c,i} = \frac{\pi}{4} d_i^2
            Velocity v_i = \dot{m}_h / (\rho_h A_{c,i})
            Re_i = \frac{\rho_h v_i d_i}{\mu_h} = \frac{4 \dot{m}_h}{\pi d_i \mu_h}
-           If Re_i < 2300 (Laminar): Nu_i = 3.66
+           If Re_i < 2300 (Laminar, Hausen): Nu_i = 3.66 + 0.0668 Gz / (1 + 0.04 Gz^{2/3}), Gz = (d_i/L) Re Pr
            If Re_i >= 2300 (Turbulent Dittus-Boelter, cooling hot fluid, n=0.3):
                Nu_i = 0.023 \cdot Re_i^{0.8} \cdot Pr_h^{0.3}
            h_i = Nu_i \cdot k_h / d_i
@@ -793,7 +843,7 @@ def calc_lab_rig_analysis(
            Annulus flow area A_{c,o} = \frac{\pi}{4} (D_i^2 - d_i^2)
            Velocity v_o = \dot{m}_c / (\rho_c A_{c,o})
            Re_o = \frac{\rho_c v_o D_h}{\mu_c} = \frac{4 \dot{m}_c}{\pi (D_i + d_i) \mu_c}
-           If Re_o < 2300 (Laminar): Nu_o = 3.66
+           If Re_o < 2300 (Laminar, Hausen): same form with D_h in place of d_i
            If Re_o >= 2300 (Turbulent Dittus-Boelter, heating cold fluid, n=0.4):
                Nu_o = 0.023 \cdot Re_o^{0.8} \cdot Pr_c^{0.4}
            h_o = Nu_o \cdot k_c / D_h
@@ -853,7 +903,8 @@ def calc_lab_rig_analysis(
 
     if Re_i < 2300:
         flow_regime_i = "Laminar"
-        Nu_i = 3.66
+        # Lab manual (Hausen, developing laminar flow)
+        Nu_i = calc_nu_laminar_hausen(Re_i, pr_h, d_inner, length)
     else:
         flow_regime_i = "Turbulent"
         # Cooling exponent n = 0.3
@@ -870,7 +921,8 @@ def calc_lab_rig_analysis(
 
     if Re_o < 2300:
         flow_regime_o = "Laminar"
-        Nu_o = 3.66
+        # Lab manual (Hausen, developing laminar flow, hydraulic diameter)
+        Nu_o = calc_nu_laminar_hausen(Re_o, pr_c, D_h, length)
     else:
         flow_regime_o = "Turbulent"
         # Heating exponent n = 0.4
