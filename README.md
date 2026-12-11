@@ -50,7 +50,7 @@ $$NTU = \frac{UA}{C_{min}}, \quad Q_{max} = C_{min} (T_{h,in} - T_{c,in})$$
   $$\varepsilon = \frac{NTU}{1 + NTU} \quad (C_r = 1)$$
 
 - **Cross Flow (Both Fluids Unmixed):**
-  $$\varepsilon = 1 - \exp\left[ \frac{\exp(-NTU^{0.78} \cdot C_r) - 1}{C_r \cdot NTU^{0.22}} \right]$$
+  $$\varepsilon = 1 - \exp\left[ \frac{NTU^{0.22}}{C_r} \left( \exp(-C_r \cdot NTU^{0.78}) - 1 \right) \right]$$
 
 ### 2.4 Actual Duty & Stream Outlets
 $$Q = \varepsilon \cdot Q_{max}$$
@@ -117,12 +117,14 @@ The physics engine is audited against the benchmark case:
 | | Heat Rate $Q$ | 22331.0 W | 22331.1 W | 0.00% | **PASS** |
 | | $T_{h,out}$ | 36.6 °C | 36.6 °C | 0.06% | **PASS** |
 | | $T_{c,out}$ | 51.7 °C | 51.7 °C | 0.02% | **PASS** |
-| **Cross Flow (Unmixed)** | Effectiveness $\varepsilon$ | 0.645 | 0.645 | 0.01% | **PASS** |
-| | Heat Rate $Q$ | 17526.0 W | 17525.6 W | 0.00% | **PASS** |
-| | $T_{h,out}$ | 48.1 °C | 48.1 °C | 0.06% | **PASS** |
-| | $T_{c,out}$ | 46.0 °C | 46.0 °C | 0.08% | **PASS** |
+| **Cross Flow (Unmixed)** | Effectiveness $\varepsilon$ | 0.773 | 0.781 | 1.04% | **PASS** |
+| | Heat Rate $Q$ | 21011.8 W | 21229.4 W | 1.04% | **PASS** |
+| | $T_{h,out}$ | 39.7 °C | 39.2 °C | 1.30% | **PASS** |
+| | $T_{c,out}$ | 50.1 °C | 50.4 °C | 0.53% | **PASS** |
 
-*All parameters pass with $< 0.1\%$ deviation, well within the $1.5\%$ specification limit.*
+*Cross flow expected values are from the exact series solution for both fluids unmixed (independent of the closed-form relation used by the engine). The other rows are hand calculations of the closed-form relations.*
+
+*All parameters pass within the $1.5\%$ specification limit.*
 
 ---
 
@@ -133,7 +135,7 @@ The **Flow Arrangement Classifier** tab provides a diagnostic extension to ident
 - **Strictly Arrangement-Agnostic:** Excludes plumbing flags, arrangement-specific $\Delta T_1/\Delta T_2$, LMTD, and $F$ correction factors to eliminate label leakage.
 - **Trained Models (Scikit-Learn):** Decision Tree, Random Forest, and Logistic Regression evaluated on an 80/20 stratified split across two configurations: Version A (with $UA$) and Version B (pure terminal measurements without $UA$).
 - **Physics Cross-Check:** Displays live ML class predictions and confidences alongside an analytical cross-check comparing measured effectiveness against theoretical values at the same $NTU$ and $C_r$.
-- **Transparent Limitations:** Notes that terminal temperatures alone do not uniquely differentiate Parallel from Cross Flow in overlapping effectiveness regimes, and cross-flow data is simulation-only as the RVCE laboratory contains concentric tube (parallel/counter) rigs only.
+- **Transparent Limitations:** Notes that terminal temperatures alone cannot separate the arrangements at low NTU or low Cr, where the effectiveness curves converge, and cross-flow data is simulation-only as the RVCE laboratory contains concentric tube (parallel/counter) rigs only.
 
 ---
 

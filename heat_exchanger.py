@@ -287,7 +287,10 @@ def calc_effectiveness_cross_unmixed(NTU: float, Cr: float) -> float:
     Calculate effectiveness for Cross Flow with both fluids unmixed.
 
     Governing Equation:
-        \varepsilon = 1 - \exp\left[ \frac{\exp(-NTU^{0.78} \cdot C_r) - 1}{C_r \cdot NTU^{0.22}} \right]
+        \varepsilon = 1 - \exp\left[ \frac{NTU^{0.22}}{C_r} \left( \exp(-C_r \cdot NTU^{0.78}) - 1 \right) \right]
+
+    (Incropera et al., Table 11.3. Agrees with the exact series solution to
+    within about 1-2 % over the range used here; see validation.py.)
 
     Edge cases handled:
         - When NTU = 0: \varepsilon = 0
@@ -321,9 +324,7 @@ def calc_effectiveness_cross_unmixed(NTU: float, Cr: float) -> float:
 
     # General both-unmixed cross-flow correlation
     inner_exp = np.exp(- (NTU ** 0.78) * Cr)
-    numerator = inner_exp - 1.0
-    denominator = Cr * (NTU ** 0.22)
-    outer_exponent = numerator / denominator
+    outer_exponent = (NTU ** 0.22) / Cr * (inner_exp - 1.0)
     eps = 1.0 - np.exp(outer_exponent)
 
     return float(np.clip(eps, 0.0, 1.0))
@@ -983,6 +984,145 @@ def calc_lab_rig_analysis(
 
 
 # ==============================================================================
+# CROSS FLOW (AIR-WATER FINNED-TUBE) VIRTUAL RIG
+# ==============================================================================
+# The RVCE laboratory has concentric-tube rigs only. The cross flow bench is a
+# virtual extension: a single-pass radiator core (both fluids unmixed) in a
+# 250 x 250 mm air duct, fed with hot water by the same instant geyser.
+
+CROSS_RIG: Dict[str, float] = {
+    "duct_w": 0.250, "duct_h": 0.250,          # duct / core frontal size [m]
+    "depth": 0.040,                            # core depth in air direction [m]
+    "n_tubes": 12,                             # flat tubes, water flows vertically
+    "tube_a": 0.0016, "tube_b": 0.036,         # tube internal gap x width [m]
+    "tube_len": 0.250,                         # tube (water path) length [m]
+    "tube_t_out": 0.0020,                      # tube outer thickness [m]
+    "fin_pitch": 0.0020, "fin_t": 0.0001,      # plain aluminium fins [m]
+    "k_fin": 200.0,                            # fin conductivity [W/m K]
+}
+
+
+def _cross_geometry() -> Dict[str, float]:
+    g = CROSS_RIG
+    n = g["n_tubes"]
+    tube_pitch = g["duct_w"] / n
+    gap = tube_pitch - g["tube_t_out"]                       # air gap between tubes
+    fins_per_gap = g["duct_h"] / g["fin_pitch"]
+    A_fin = 2.0 * gap * g["depth"] * fins_per_gap * n         # both faces of every fin
+    A_tube_out = n * 2.0 * g["depth"] * g["duct_h"]
+    s_ch = g["fin_pitch"] - g["fin_t"]                        # channel spacing
+    Dh_air = 2.0 * s_ch * gap / (s_ch + gap)
+    sigma = (gap / tube_pitch) * (s_ch / g["fin_pitch"])     # free-flow / frontal area
+    a, b = g["tube_a"], g["tube_b"]
+    Dh_w = 2.0 * a * b / (a + b)
+    A_w = n * 2.0 * (a + b) * g["tube_len"]
+    return {"gap": gap, "A_fin": A_fin, "A_air": A_fin + A_tube_out, "Dh_air": Dh_air,
+            "sigma": sigma, "Dh_w": Dh_w, "A_w": A_w, "Ac_w": n * a * b,
+            "A_duct": g["duct_w"] * g["duct_h"]}
+
+
+CROSS_GEOM = _cross_geometry()
+
+# Dry air at 1 atm, Cengel & Ghajar Table A-15. Columns: T, rho, cp, k, mu, Pr
+_AIR_TABLE = np.array([
+    [10.0, 1.246, 1006.0, 0.02439, 1.778e-5, 0.7336],
+    [20.0, 1.204, 1007.0, 0.02514, 1.825e-5, 0.7309],
+    [25.0, 1.184, 1007.0, 0.02551, 1.849e-5, 0.7296],
+    [30.0, 1.164, 1007.0, 0.02588, 1.872e-5, 0.7282],
+    [35.0, 1.145, 1007.0, 0.02625, 1.895e-5, 0.7268],
+    [40.0, 1.127, 1007.0, 0.02662, 1.918e-5, 0.7255],
+    [50.0, 1.092, 1007.0, 0.02735, 1.963e-5, 0.7228],
+    [60.0, 1.059, 1007.0, 0.02808, 2.008e-5, 0.7202],
+])
+
+
+def air_properties(T: float) -> Dict[str, float]:
+    """Dry air properties at T [C] (Cengel & Ghajar Table A-15, interpolated)."""
+    t = _AIR_TABLE[:, 0]
+    T = float(np.clip(T, t[0], t[-1]))
+    rho, cp, k, mu, pr = (float(np.interp(T, t, _AIR_TABLE[:, i])) for i in range(1, 6))
+    return {"T": T, "rho": rho, "cp": cp, "k": k, "mu": mu, "nu": mu / rho, "Pr": pr}
+
+
+def calc_nu_parallel_plates(Re: float, Pr: float, Dh: float, L: float) -> float:
+    r"""
+    Laminar flow between parallel plates, thermally developing (Cengel & Ghajar):
+        Nu = 7.54 + 0.03 (Dh/L) Re Pr / (1 + 0.016 [(Dh/L) Re Pr]^{2/3})
+    Dittus-Boelter is used above Re = 2300.
+    """
+    if Re >= 2300:
+        return 0.023 * Re ** 0.8 * Pr ** 0.4
+    gz = (Dh / L) * Re * Pr
+    return 7.54 + 0.03 * gz / (1.0 + 0.016 * gz ** (2.0 / 3.0))
+
+
+def calc_crossflow_rig_theory(m_w: float, m_a: float, T_w: float, T_a: float) -> Dict[str, float]:
+    """
+    Theoretical UA of the virtual cross flow radiator core.
+
+    Air side : fin channels treated as parallel plates, h_a from Nu above,
+               straight-fin efficiency eta_f = tanh(mL)/(mL), m = sqrt(2h/(k t)),
+               L = half the gap between tubes; overall surface efficiency
+               eta_o = 1 - (A_fin/A_air)(1 - eta_f).
+    Water side: flat tubes treated as parallel plates.
+    1/UA = 1/(eta_o h_a A_air) + 1/(h_w A_w)   (thin metal wall neglected)
+    """
+    g, G = CROSS_RIG, CROSS_GEOM
+    pa, pw = air_properties(T_a), water_properties(T_w)
+    V_core = m_a / (pa["rho"] * G["A_duct"] * G["sigma"])
+    Re_a = pa["rho"] * V_core * G["Dh_air"] / pa["mu"]
+    Nu_a = calc_nu_parallel_plates(Re_a, pa["Pr"], G["Dh_air"], g["depth"])
+    h_a = Nu_a * pa["k"] / G["Dh_air"]
+    mL = np.sqrt(2.0 * h_a / (g["k_fin"] * g["fin_t"])) * (G["gap"] / 2.0)
+    eta_f = float(np.tanh(mL) / mL) if mL > 0 else 1.0
+    eta_o = 1.0 - (G["A_fin"] / G["A_air"]) * (1.0 - eta_f)
+    v_w = m_w / (pw["rho"] * G["Ac_w"])
+    Re_w = pw["rho"] * v_w * G["Dh_w"] / pw["mu"]
+    Nu_w = calc_nu_parallel_plates(Re_w, pw["Pr"], G["Dh_w"], g["tube_len"])
+    h_w = Nu_w * pw["k"] / G["Dh_w"]
+    UA = 1.0 / (1.0 / (eta_o * h_a * G["A_air"]) + 1.0 / (h_w * G["A_w"]))
+    return {"V_core": V_core, "Re_a": Re_a, "Nu_a": Nu_a, "h_a": h_a, "mL": mL, "eta_f": eta_f,
+            "eta_o": eta_o, "v_w": v_w, "Re_w": Re_w, "Nu_w": Nu_w, "h_w": h_w, "UA": UA,
+            "A_air": G["A_air"], "A_w": G["A_w"]}
+
+
+def invert_ntu_cross_unmixed(eps: float, Cr: float) -> float:
+    """NTU that gives effectiveness eps for cross flow, both fluids unmixed (bisection)."""
+    hi = 50.0
+    if not (0.0 < eps < calc_effectiveness_cross_unmixed(hi, Cr)):
+        raise ValueError(f"Effectiveness {eps:.3f} is outside the range reachable in cross flow at Cr = {Cr:.3f}.")
+    lo = 1e-9
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if calc_effectiveness_cross_unmixed(mid, Cr) < eps:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def solve_crossflow_grid(Thi: float, Tci: float, C_w: float, C_a: float, UA: float, n: int = 24):
+    """
+    Finite-volume solution of a single-pass cross flow core, both fluids unmixed.
+    Water flows down the columns, air flows along the rows. Returns
+    (Tw_out_mean, Ta_out_mean, Tw_field, Ta_field).
+    """
+    ua, cw, ca = UA / n ** 2, C_w / n, C_a / n
+    Tw = np.full(n, Thi, dtype=float)          # water entering each column (top)
+    Tw_field = np.zeros((n, n)); Ta_field = np.zeros((n, n))
+    Ta_out = np.zeros(n)
+    for j in range(n):                         # rows, top to bottom
+        ta = Tci
+        for i in range(n):                     # columns, air left to right
+            q = ua * (Tw[i] - ta) / (1.0 + 0.5 * ua * (1.0 / cw + 1.0 / ca))
+            Tw[i] -= q / cw
+            ta += q / ca
+            Tw_field[j, i] = Tw[i]; Ta_field[j, i] = ta
+        Ta_out[j] = ta
+    return float(Tw.mean()), float(Ta_out.mean()), Tw_field, Ta_field
+
+
+# ==============================================================================
 # SECTION 7: VALIDATION BENCHMARK RUNNER
 # ==============================================================================
 
@@ -1010,10 +1150,12 @@ BENCHMARK_EXPECTED = {
         "Tc_out": 51.7,
     },
     "cross": {
-        "effectiveness": 0.645,
-        "Q": 17526.0,
-        "Th_out": 48.1,
-        "Tc_out": 46.0,
+        # Reference: exact series solution for cross flow, both fluids unmixed
+        # (Mason; Incropera Sec. 11.4), independent of the closed-form relation.
+        "effectiveness": 0.7733,
+        "Q": 21011.8,
+        "Th_out": 39.73,
+        "Tc_out": 50.13,
     },
 }
 

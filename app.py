@@ -1157,7 +1157,7 @@ with tabs[6]:
     st.latex(r"\varepsilon = \frac{NTU}{1 + NTU} \quad (C_r = 1)")
 
     st.markdown("**Cross Flow (Both Fluids Unmixed):**")
-    st.latex(r"\varepsilon = 1 - \exp\left[ \frac{\exp(-NTU^{0.78} \cdot C_r) - 1}{C_r \cdot NTU^{0.22}} \right]")
+    st.latex(r"\varepsilon = 1 - \exp\left[ \frac{NTU^{0.22}}{C_r} \left( \exp(-C_r \cdot NTU^{0.78}) - 1 \right) \right]")
 
     st.markdown("#### 4. Stream Outlets & Energy Conservation")
     st.latex(r"Q = \varepsilon \cdot Q_{max}")
@@ -1484,7 +1484,7 @@ with tabs[7]:
             r"""
             <div class="metric-desc" style="margin-top: 10px;">
                 <strong>Key Physical Pattern Learned by Trees:</strong><br>
-                High effectiveness values ($\varepsilon > 0.85$) uniquely isolate Counter Flow because Parallel Flow is asymptotically bounded at $\varepsilon \le 1/(1+Cr) \le 50\%-100\%$. The primary classification challenge lies in differentiating Cross Flow from Parallel Flow at low-to-moderate effectiveness where their theoretical curves run close together.
+                High effectiveness values ($\varepsilon > 0.85$) uniquely isolate Counter Flow because Parallel Flow is asymptotically bounded at $\varepsilon \le 1/(1+Cr) \le 50\%-100\%$. The harder cases are at low NTU or low Cr, where all three effectiveness curves converge, and Cross Flow, whose curve lies between Parallel and Counter Flow.
             </div>
             """,
             unsafe_allow_html=True
